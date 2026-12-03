@@ -6,7 +6,8 @@ import { brightness } from "./view";
 
 type Point = { x: number; y: number };
 export type Box = { x: number; y: number; size: number };
-export type Column = { x: number; ys: number[]; r: number };
+// x is the column's centre; xs[k] is where neuron k sits (the first layer alternates either side).
+export type Column = { x: number; xs: number[]; ys: number[]; r: number };
 export type Layout = {
   width: number;
   height: number;
@@ -39,27 +40,39 @@ export function radiusFor(pitch: number, min: number, max: number): number {
 }
 
 // Picture at the left, then layer 1, layer 2 and the outputs at even spacing, bars at the right.
+// Layer 1 is a staggered double column (neurons alternate left and right of its centre), so each
+// of its 128 neurons gets room to be a visible disc while staying in top-to-bottom order.
 export function layoutDiagram(width: number, height: number): Layout {
   const top = 10;
   const bottom = height - 24; // room for the "cut-off" caption
   const size = clamp(Math.round(0.17 * width), 56, 112);
   const outR = radiusFor((bottom - top) / 10, 8, 11);
-  const barWidth = clamp(0.16 * width, 40, 110);
+  const barWidth = clamp(0.12 * width, 40, 80);
   const barGap = 8;
   const outX = width - barWidth - barGap - outR;
   const spacing = (outX - size) / 3;
   const column = (x: number, count: number, min: number, max: number): Column => ({
     x,
+    xs: new Array(count).fill(x),
     ys: columnYs(count, top, bottom),
     r: radiusFor((bottom - top) / count, min, max),
   });
+  const l1x = size + spacing;
+  const stagger = width < 500 ? 5 : 7;
+  const pitch1 = (bottom - top) / 128;
+  const l1: Column = {
+    x: l1x,
+    xs: Array.from({ length: 128 }, (_, k) => l1x + (k % 2 === 0 ? -stagger / 2 : stagger / 2)),
+    ys: columnYs(128, top, bottom),
+    r: radiusFor(2 * pitch1, 1.5, 4), // same-side neighbours are two slots apart
+  };
   return {
     width,
     height,
     top,
     bottom,
     input: { x: 0, y: (top + bottom) / 2 - size / 2, size },
-    l1: column(size + spacing, 128, 1.5, 4),
+    l1,
     l2: column(size + 2 * spacing, 64, 2.5, 6),
     out: column(outX, 10, 8, 11),
     bars: { x: outX + outR + barGap, width: barWidth },
@@ -74,9 +87,9 @@ export function waveProgress(t: number, total: number): number[] {
 }
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
-export function lineStyle(strength: number): { width: number; alpha: number } {
+export function lineStyle(strength: number, maxWidth = 2, maxAlpha = 0.9): { width: number; alpha: number } {
   const s = clamp(strength, 0, 1);
-  return { width: r3(0.5 + 1.5 * s), alpha: r3(0.08 + 0.82 * s) };
+  return { width: r3(0.5 + (maxWidth - 0.5) * s), alpha: r3(0.08 + (maxAlpha - 0.08) * s) };
 }
 
 export function bucketOf(strength: number, n: number): number {
@@ -115,6 +128,8 @@ function strokeLinks(
   to: (i: number) => Point,
   colour: string,
   fade: number,
+  maxWidth = 2,
+  maxAlpha = 0.9,
 ) {
   if (fade <= 0 || links.length === 0) return;
   const buckets: Link[][] = Array.from({ length: BUCKETS }, () => []);
@@ -122,7 +137,7 @@ function strokeLinks(
   ctx.strokeStyle = colour;
   buckets.forEach((group, b) => {
     if (group.length === 0) return;
-    const { width, alpha } = lineStyle((b + 0.5) / BUCKETS);
+    const { width, alpha } = lineStyle((b + 0.5) / BUCKETS, maxWidth, maxAlpha);
     ctx.lineWidth = width;
     ctx.globalAlpha = alpha * fade;
     ctx.beginPath();
@@ -141,22 +156,20 @@ function strokeLinks(
 // level, with a soft halo above 0.6. `special` (if any) is filled with specialColour instead.
 function drawColumn(
   ctx: CanvasRenderingContext2D,
-  x: number,
-  ys: number[],
-  r: number,
+  { xs, ys, r }: Column,
   levels: number[],
   c: Colours,
   special: number | null = null,
   specialColour = c.glow,
 ) {
   ctx.beginPath();
-  for (const y of ys) {
-    ctx.moveTo(x + r, y);
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-  }
+  ys.forEach((y, k) => {
+    ctx.moveTo(xs[k] + r, y);
+    ctx.arc(xs[k], y, r, 0, Math.PI * 2);
+  });
   ctx.fillStyle = c.pane;
   ctx.fill();
-  ctx.lineWidth = r < 2.5 ? 0.6 : 1;
+  ctx.lineWidth = r < 3 ? 0.75 : 1;
   ctx.strokeStyle = c.edge;
   ctx.stroke();
   ys.forEach((y, k) => {
@@ -167,12 +180,12 @@ function drawColumn(
     if (a > 0.6) {
       ctx.globalAlpha = 0.22 * a;
       ctx.beginPath();
-      ctx.arc(x, y, r * 2.4, 0, Math.PI * 2);
+      ctx.arc(xs[k], y, r * 2.4, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalAlpha = a;
     ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.arc(xs[k], y, r, 0, Math.PI * 2);
     ctx.fill();
   });
   ctx.globalAlpha = 1;
@@ -197,7 +210,7 @@ export function drawDiagram(ctx: CanvasRenderingContext2D, l: Layout, s: Diagram
 
   // Connections, behind the circles.
   const px = (i: number) => pixelPoint(i, input);
-  const at = (col: Column) => (i: number) => ({ x: col.x, y: col.ys[i] });
+  const at = (col: Column) => (i: number) => ({ x: col.xs[i], y: col.ys[i] });
   if (!s.links) {
     ctx.strokeStyle = c.edge;
     ctx.lineWidth = 0.5;
@@ -217,20 +230,21 @@ export function drawDiagram(ctx: CanvasRenderingContext2D, l: Layout, s: Diagram
     ctx.stroke();
     ctx.globalAlpha = 1;
   } else {
-    strokeLinks(ctx, s.links.input, px, at(l.l1), c.glow, p[0]);
+    // The picture's fan is the lightest pair: it starts from a small picture, so it bunches up.
+    strokeLinks(ctx, s.links.input, px, at(l.l1), c.glow, p[0], 1.2, 0.45);
     strokeLinks(ctx, s.links.hidden, at(l.l1), at(l.l2), c.glow, p[2]);
     strokeLinks(ctx, s.links.output, at(l.l2), at(l.out), c.glow, p[4]);
   }
 
   // Hidden layers.
   const lit = (values: Float32Array | null, fade: number) => (values ? brightness(values).map((v) => v * fade) : []);
-  drawColumn(ctx, l.l1.x, l.l1.ys, l.l1.r, lit(s.h1, p[1]), c);
-  drawColumn(ctx, l.l2.x, l.l2.ys, l.l2.r, lit(s.h2, p[3]), c);
+  drawColumn(ctx, l.l1, lit(s.h1, p[1]), c);
+  drawColumn(ctx, l.l2, lit(s.h2, p[3]), c);
 
   // Outputs: circles with their digit, bars, and the cut-off.
   const top = s.probs ? argmax(s.probs) : null;
   const unsureTop = s.probs && s.winner === null ? top : null;
-  drawColumn(ctx, l.out.x, l.out.ys, l.out.r, lit(s.probs, p[5]), c, unsureTop, c.doubt);
+  drawColumn(ctx, l.out, lit(s.probs, p[5]), c, unsureTop, c.doubt);
   ctx.font = `${l.labelPx}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";

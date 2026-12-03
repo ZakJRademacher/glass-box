@@ -79,7 +79,7 @@ export function largestWeights(layer: Layer, k: number): Link[] {
 // Picture -> first layer: for the most active first-layer neurons, their strongest pixels.
 // The signal from a pixel is w1[i][p] x its ink (0..1), measured against a blank pad, so lines
 // only ever start at ink.
-export function inputLinks(w1: Layer, ink: Float32Array, h1: Float32Array, neurons = 40, perNeuron = 3): Link[] {
+export function inputLinks(w1: Layer, ink: Float32Array, h1: Float32Array, neurons = 24, perNeuron = 3): Link[] {
   const raw = topK(h1.length, (i) => h1[i], neurons).flatMap((i) =>
     topContributions(w1.w, w1.inSize, i, ink, perNeuron).map(({ index, value }) => ({ from: index, to: i, value })),
   );

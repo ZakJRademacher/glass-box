@@ -39,7 +39,8 @@ test("layoutDiagram: evenly spread columns, every neuron placed, nothing outside
     expect(l.out.r).toBeGreaterThanOrEqual(8);
     expect(l.out.r).toBeLessThanOrEqual(11);
     expect(l.labelPx).toBeGreaterThanOrEqual(11);
-    expect(Math.max(...l.l1.ys) + l.l1.r).toBeLessThanOrEqual(l.bottom + 0.001);
+    expect(Math.max(...l.l1.ys) + l.l1.r).toBeLessThanOrEqual(h);
+    expect(Math.min(...l.l1.ys) - l.l1.r).toBeGreaterThanOrEqual(0);
   }
 });
 
@@ -56,6 +57,31 @@ test("lineStyle maps strength to width 0.5-2px and opacity 0.08-0.9", () => {
   expect(lineStyle(0)).toEqual({ width: 0.5, alpha: 0.08 });
   expect(lineStyle(1)).toEqual({ width: 2, alpha: 0.9 });
   expect(lineStyle(5)).toEqual(lineStyle(1));
+});
+
+test("lineStyle can be capped, for the lighter picture-to-first-layer fan", () => {
+  expect(lineStyle(1, 1.2, 0.45)).toEqual({ width: 1.2, alpha: 0.45 });
+  expect(lineStyle(0, 1.2, 0.45)).toEqual({ width: 0.5, alpha: 0.08 });
+});
+
+test("the first layer is a staggered double column: all 128 in order, discs at least 2.5px across", () => {
+  for (const [w, h, gap] of [[687, 440, 7], [301, 460, 5]]) {
+    const { l1 } = layoutDiagram(w, h);
+    expect(l1.xs).toHaveLength(128);
+    l1.xs.forEach((x, k) => expect(x).toBeCloseTo(k % 2 === 0 ? l1.x - gap / 2 : l1.x + gap / 2, 6));
+    for (let k = 1; k < 128; k++) expect(l1.ys[k]).toBeGreaterThan(l1.ys[k - 1]);
+    expect(2 * l1.r).toBeGreaterThanOrEqual(2.5);
+    expect(l1.ys[2] - l1.ys[0]).toBeGreaterThanOrEqual(2 * l1.r); // same-side neighbours don't touch
+  }
+  // The other columns stay single.
+  const { l2, out } = layoutDiagram(687, 440);
+  expect(new Set(l2.xs)).toEqual(new Set([l2.x]));
+  expect(new Set(out.xs)).toEqual(new Set([out.x]));
+});
+
+test("at desktop width the gaps between columns are wide (about 160px on the 1280 page)", () => {
+  const l = layoutDiagram(687, 440);
+  expect(l.l2.x - l.l1.x).toBeGreaterThanOrEqual(155);
 });
 
 test("bucketOf groups strengths into n even bands so lines can be drawn in a few batches", () => {
