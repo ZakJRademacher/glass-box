@@ -11,6 +11,13 @@ export type Manifest = {
 
 // Layout: little-endian float32; per layer, weight [out][in] row-major then bias [out].
 export function parseSnapshot(buf: ArrayBuffer, manifest: Manifest): Weights {
+  if (manifest.layers.length !== 3) {
+    throw new Error(`Manifest has ${manifest.layers.length} layers but the network has 3`);
+  }
+  manifest.layers.forEach((l, i) => {
+    const want = i === 0 ? 784 : manifest.layers[i - 1].out;
+    if (l.in !== want) throw new Error(`Manifest layer ${l.name} takes ${l.in} inputs but should take ${want}`);
+  });
   const total = manifest.layers.reduce((n, l) => n + l.in * l.out + l.out, 0);
   if (buf.byteLength !== total * 4) {
     throw new Error(`Snapshot is ${buf.byteLength} bytes but the manifest expects ${total * 4} bytes`);
@@ -26,7 +33,7 @@ export function parseSnapshot(buf: ArrayBuffer, manifest: Manifest): Weights {
     at += l.out;
     return { w, b, inSize: l.in, outSize: l.out };
   });
-  return layers as Weights;
+  return [layers[0], layers[1], layers[2]];
 }
 
 export async function loadManifest(url: string): Promise<Manifest> {

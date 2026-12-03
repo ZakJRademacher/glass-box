@@ -16,6 +16,12 @@ test("snapshot has the right size", () => {
   expect(() => parseSnapshot(buf.slice(0, 100), manifest)).toThrow(/bytes/);
 });
 
+test("bad manifest layer sizes are rejected", () => {
+  const bad: Manifest = { ...manifest, layers: [manifest.layers[0], { ...manifest.layers[1], in: 100 }, manifest.layers[2]] };
+  expect(() => parseSnapshot(buf, bad)).toThrow(/inputs/);
+  expect(() => parseSnapshot(buf, { ...manifest, layers: manifest.layers.slice(0, 2) })).toThrow(/3/);
+});
+
 test("browser forward pass matches PyTorch on all 50 fixtures", () => {
   const weights = parseSnapshot(buf, manifest);
   expect(fixtures.length).toBe(50);
@@ -31,5 +37,5 @@ test("browser forward pass matches PyTorch on all 50 fixtures", () => {
       });
     }
   }
-  console.log("max parity diff", maxDiff);
+  for (const key of Object.keys(maxDiff)) expect(maxDiff[key]).toBeLessThan(1e-5);
 });

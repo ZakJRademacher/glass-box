@@ -110,9 +110,10 @@ function score(scale: number, size: number, top: number, left: number) {
 
 test("fixture digits survive being moved and resized", () => {
   expect(digits.length).toBe(25);
-  const corner = score(6, 280, 0, 0);
-  const centred = score(10, 280, 0, 0); // 280 fills the canvas; x10 fills it exactly
-  console.log("moved/resized scores", { corner, centred });
+  const corner = score(6, 280, 0, 0); // x6 in the top-left corner
+  const offset = score(6, 280, 60, 90); // x6 translated away from the corner
+  const full = score(10, 280, 0, 0); // x10 fills the whole canvas
   expect(corner).toBeGreaterThanOrEqual(23);
-  expect(centred).toBeGreaterThanOrEqual(23);
+  expect(offset).toBeGreaterThanOrEqual(23);
+  expect(full).toBeGreaterThanOrEqual(23);
 });
