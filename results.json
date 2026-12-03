@@ -9,13 +9,13 @@
     "threshold": 0.7383600473403931
   },
   "outlier_exposure": {
-    "digit_accuracy": 0.9768000245094299,
+    "digit_accuracy": 0.9779999852180481,
     "caught": {
-      "fashion": 0.422,
-      "scribbles": 0.967,
-      "letters": 0.98575
+      "fashion": 0.4215,
+      "scribbles": 0.9685,
+      "letters": 0.9891666666666666
     },
-    "threshold": 0.5087756514549255
+    "threshold": 0.5036371350288391
   },
   "sizes": {
     "fashion": 10000,

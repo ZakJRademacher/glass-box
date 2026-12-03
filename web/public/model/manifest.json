@@ -18,7 +18,7 @@
   ],
   "mean": 0.1307,
   "std": 0.3081,
-  "threshold": 0.5087756514549255,
+  "threshold": 0.5036371350288391,
   "snapshots": [
     {
       "step": 0,
@@ -30,100 +30,100 @@
     {
       "step": 50,
       "file": "snap_00050.bin",
-      "digit_accuracy": 0.8805000185966492,
-      "threshold": 0.25030338764190674,
-      "junk_caught": 0.3845
+      "digit_accuracy": 0.8744999766349792,
+      "threshold": 0.252278596162796,
+      "junk_caught": 0.3855
     },
     {
       "step": 67,
       "file": "snap_00067.bin",
-      "digit_accuracy": 0.8956000208854675,
-      "threshold": 0.2589058578014374,
-      "junk_caught": 0.4645
+      "digit_accuracy": 0.894599974155426,
+      "threshold": 0.2628490924835205,
+      "junk_caught": 0.4785
     },
     {
       "step": 89,
       "file": "snap_00089.bin",
-      "digit_accuracy": 0.909600019454956,
-      "threshold": 0.26335039734840393,
-      "junk_caught": 0.5735
+      "digit_accuracy": 0.9103999733924866,
+      "threshold": 0.26980018615722656,
+      "junk_caught": 0.5685
     },
     {
       "step": 119,
       "file": "snap_00119.bin",
-      "digit_accuracy": 0.9194999933242798,
-      "threshold": 0.2730061709880829,
-      "junk_caught": 0.616
+      "digit_accuracy": 0.9161999821662903,
+      "threshold": 0.2781275510787964,
+      "junk_caught": 0.602
     },
     {
       "step": 159,
       "file": "snap_00159.bin",
-      "digit_accuracy": 0.9283999800682068,
-      "threshold": 0.2788442373275757,
-      "junk_caught": 0.67
+      "digit_accuracy": 0.9258000254631042,
+      "threshold": 0.2822961211204529,
+      "junk_caught": 0.676
     },
     {
       "step": 212,
       "file": "snap_00212.bin",
-      "digit_accuracy": 0.932699978351593,
-      "threshold": 0.29863882064819336,
-      "junk_caught": 0.7205
+      "digit_accuracy": 0.9315999746322632,
+      "threshold": 0.3040210008621216,
+      "junk_caught": 0.721
     },
     {
       "step": 284,
       "file": "snap_00284.bin",
-      "digit_accuracy": 0.9442999958992004,
-      "threshold": 0.34830161929130554,
-      "junk_caught": 0.771
+      "digit_accuracy": 0.9435999989509583,
+      "threshold": 0.33408769965171814,
+      "junk_caught": 0.7565
     },
     {
       "step": 379,
       "file": "snap_00379.bin",
-      "digit_accuracy": 0.9517999887466431,
-      "threshold": 0.34509512782096863,
-      "junk_caught": 0.8165
+      "digit_accuracy": 0.9510999917984009,
+      "threshold": 0.34747314453125,
+      "junk_caught": 0.811
     },
     {
       "step": 506,
       "file": "snap_00506.bin",
       "digit_accuracy": 0.9592999815940857,
-      "threshold": 0.3490539789199829,
-      "junk_caught": 0.8825
+      "threshold": 0.3603886365890503,
+      "junk_caught": 0.864
     },
     {
       "step": 676,
       "file": "snap_00676.bin",
       "digit_accuracy": 0.963100016117096,
-      "threshold": 0.42498350143432617,
-      "junk_caught": 0.9005
+      "threshold": 0.4191710948944092,
+      "junk_caught": 0.889
     },
     {
       "step": 903,
       "file": "snap_00903.bin",
-      "digit_accuracy": 0.9700999855995178,
-      "threshold": 0.48051485419273376,
-      "junk_caught": 0.9345
+      "digit_accuracy": 0.9695000052452087,
+      "threshold": 0.45923298597335815,
+      "junk_caught": 0.929
     },
     {
       "step": 1205,
       "file": "snap_01205.bin",
-      "digit_accuracy": 0.9700999855995178,
-      "threshold": 0.464896023273468,
-      "junk_caught": 0.956
+      "digit_accuracy": 0.973800003528595,
+      "threshold": 0.4710554778575897,
+      "junk_caught": 0.9445
     },
     {
       "step": 1610,
       "file": "snap_01610.bin",
-      "digit_accuracy": 0.9761000275611877,
-      "threshold": 0.5166077613830566,
-      "junk_caught": 0.9625
+      "digit_accuracy": 0.9760000109672546,
+      "threshold": 0.5064424276351929,
+      "junk_caught": 0.9565
     },
     {
       "step": 2150,
       "file": "snap_02150.bin",
-      "digit_accuracy": 0.9768000245094299,
-      "threshold": 0.5087756514549255,
-      "junk_caught": 0.967
+      "digit_accuracy": 0.9779999852180481,
+      "threshold": 0.5036371350288391,
+      "junk_caught": 0.9685
     }
   ]
 }
