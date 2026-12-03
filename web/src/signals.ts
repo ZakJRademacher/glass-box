@@ -37,15 +37,23 @@ export function traceSignal(weights: Weights, acts: Activations, winner: number,
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
-// A cubic curve that leaves a and arrives at b along the flow: sideways in a row, downwards in a column.
-export function curvePath(a: Point, b: Point, horizontal: boolean): string {
+// A curve from a to b along the flow: sideways in a row, downwards in a column. Given a span (the
+// gap between two stages, as positions along the flow), the line runs straight to the gap, bends
+// only inside it, and runs straight on to b, so the bend never lands on a grid of dots.
+export function curvePath(a: Point, b: Point, horizontal: boolean, span?: { from: number; to: number }): string {
   const [ax, ay, bx, by] = [r1(a.x), r1(a.y), r1(b.x), r1(b.y)];
+  const [start, end] = horizontal ? [a.x, b.x] : [a.y, b.y];
+  const lo = Math.min(start, end);
+  const hi = Math.max(start, end);
+  const rawFrom = span ? Math.min(hi, Math.max(lo, span.from)) : start;
+  const rawTo = span ? Math.min(hi, Math.max(lo, span.to)) : end;
+  const [from, to, mid] = [r1(rawFrom), r1(rawTo), r1((rawFrom + rawTo) / 2)];
   if (horizontal) {
-    const mx = r1((a.x + b.x) / 2);
-    return `M${ax} ${ay} C${mx} ${ay} ${mx} ${by} ${bx} ${by}`;
+    const curve = `C${mid} ${ay} ${mid} ${by} ${to} ${by}`;
+    return span ? `M${ax} ${ay} L${from} ${ay} ${curve} L${bx} ${by}` : `M${ax} ${ay} ${curve}`;
   }
-  const my = r1((a.y + b.y) / 2);
-  return `M${ax} ${ay} C${ax} ${my} ${bx} ${my} ${bx} ${by}`;
+  const curve = `C${ax} ${mid} ${bx} ${mid} ${bx} ${to}`;
+  return span ? `M${ax} ${ay} L${ax} ${from} ${curve} L${bx} ${by}` : `M${ax} ${ay} ${curve}`;
 }
 
 export function strokeFor(strength: number): { width: number; opacity: number } {
@@ -95,10 +103,16 @@ export function drawSignals(scene: SignalScene, signal: Signal | null): void {
     const end: Point = secondRow
       ? { x: a.left - gap - ox, y: a.top + a.height / 2 - oy }
       : { x: a.left + a.width / 2 - ox, y: a.top - gap - oy };
+    // The gaps between stages, along the flow, where the lines bend.
+    const span1 = firstRow ? { from: l1Box.right - ox, to: l2Box.left - ox } : { from: l1Box.bottom - oy, to: l2Box.top - oy };
+    const span2 = secondRow ? { from: l2Box.right - ox, to: end.x } : { from: l2Box.bottom - oy, to: end.y };
     for (const o of signal.outputs)
-      wanted.set(`o${o.j}`, { d: curvePath(centre(l2[o.j]), end, secondRow), strength: o.strength });
+      wanted.set(`o${o.j}`, { d: curvePath(centre(l2[o.j]), end, secondRow, span2), strength: o.strength });
     for (const l of signal.links)
-      wanted.set(`l${l.i}-${l.j}`, { d: curvePath(centre(l1[l.i]), centre(l2[l.j]), firstRow), strength: l.strength });
+      wanted.set(`l${l.i}-${l.j}`, {
+        d: curvePath(centre(l1[l.i]), centre(l2[l.j]), firstRow, span1),
+        strength: l.strength,
+      });
   }
 
   for (const path of Array.from(svg.querySelectorAll<SVGPathElement>("path[data-key]")))

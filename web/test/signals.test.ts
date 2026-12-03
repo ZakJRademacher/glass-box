@@ -68,6 +68,13 @@ test("curvePath bends along the direction of flow", () => {
   expect(curvePath({ x: 1.26, y: 2 }, { x: 3, y: 4.04 }, true)).toBe("M1.3 2 C2.1 2 2.1 4 3 4");
 });
 
+test("curvePath with a span runs straight to the gap, bends only inside it, then runs straight on", () => {
+  expect(curvePath({ x: 0, y: 0 }, { x: 100, y: 40 }, true, { from: 30, to: 70 })).toBe("M0 0 L30 0 C50 0 50 40 70 40 L100 40");
+  expect(curvePath({ x: 0, y: 0 }, { x: 100, y: 40 }, false, { from: 10, to: 30 })).toBe("M0 0 L0 10 C0 20 100 20 100 30 L100 40");
+  // A span outside the two points is clamped to them.
+  expect(curvePath({ x: 0, y: 0 }, { x: 100, y: 40 }, true, { from: -20, to: 140 })).toBe("M0 0 L0 0 C50 0 50 40 100 40 L100 40");
+});
+
 test("strokeFor scales width and opacity with strength, clamped to 0..1", () => {
   expect(strokeFor(1)).toEqual({ width: 2.75, opacity: 0.85 });
   expect(strokeFor(0)).toEqual({ width: 0.75, opacity: 0.18 });

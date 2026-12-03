@@ -49,20 +49,22 @@ button:disabled { cursor: default; opacity: 0.5; }
 
 /* ---- The flow pane ---- */
 .flow {
-  --pad: clamp(220px, 22vw, 280px);
+  --pad: 240px;
   --cols: 16;
-  --layer-max: 260px;
-  --dot-gap: 4px;
+  --dot: 11px;
+  --dot-gap: 3px;
+  --layer-w: calc(var(--cols) * var(--dot) + (var(--cols) - 1) * var(--dot-gap));
   position: relative;
   display: grid;
-  grid-template-columns: var(--pad) 72px minmax(0, 1fr) minmax(0, 1fr) 12rem;
+  /* Fixed stages with gap columns between them; the gaps either side of the second layer
+     take the spare width, since that is where the signal lines bend. */
+  grid-template-columns: var(--pad) 32px 56px 32px var(--layer-w) minmax(72px, 1fr) var(--layer-w) minmax(40px, 1fr) 10.5rem;
   grid-template-areas:
-    "pad    seen  l1  l2  answer"
-    "padrow padrow . .  ."
-    "cpad   cseen cl1 cl2 canswer";
-  column-gap: clamp(24px, 3vw, 40px);
+    "pad    .      seen   .      l1  . l2  . answer"
+    "padrow padrow padrow padrow .   . .   . ."
+    "cpad   .      cseen  .      cl1 . cl2 . canswer";
   align-items: center;
-  padding: 32px;
+  padding: 28px;
   background: var(--pane);
   border: 1px solid var(--edge);
   border-radius: 18px;
@@ -90,12 +92,10 @@ button:disabled { cursor: default; opacity: 0.5; }
 
 .seen { grid-area: seen; display: block; width: 100%; aspect-ratio: 1; image-rendering: pixelated; border-radius: 6px; border: 1px solid var(--edge); }
 
-.dots {
-  display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: var(--dot-gap);
-  width: 100%; max-width: var(--layer-max); justify-self: center;
-}
+.dots { display: grid; grid-template-columns: repeat(var(--cols), var(--dot)); gap: var(--dot-gap); }
 .l1 { grid-area: l1; }
 .l2 { grid-area: l2; }
+/* Every dot is opaque (off: --pane inside an --edge ring), so lines behind it never show across it. */
 .dot {
   --mix: calc(var(--a, 0) * 100%);
   aspect-ratio: 1; border-radius: 50%;
@@ -141,11 +141,10 @@ button:disabled { cursor: default; opacity: 0.5; }
 /* ---- Captions ---- */
 .caption { margin: 14px 0 0; align-self: start; font-size: var(--t-xs); color: var(--muted); }
 .cap-pad { grid-area: cpad; }
-.cap-seen { grid-area: cseen; }
+.cap-seen { grid-area: cseen; white-space: nowrap; }
 .cap-l1 { grid-area: cl1; }
 .cap-l2 { grid-area: cl2; }
 .cap-answer { grid-area: canswer; }
-.cap-l1, .cap-l2 { justify-self: center; width: 100%; max-width: var(--layer-max); }
 
 /* ---- Training ---- */
 .training {
@@ -156,7 +155,7 @@ button:disabled { cursor: default; opacity: 0.5; }
     ".    .     stats  stats"
     ".    .     error  error";
   column-gap: 16px; align-items: center;
-  padding: 20px 33px 0;
+  padding: 20px 29px 0;
 }
 .play { grid-area: play; width: 44px; padding: 0; display: grid; place-items: center; }
 .play svg { width: 18px; height: 18px; fill: var(--ink); }
@@ -184,13 +183,16 @@ button:disabled { cursor: default; opacity: 0.5; }
 #slider::-moz-range-progress { height: 3px; border-radius: 2px; background: var(--ink); }
 #slider::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--pane); border: 2px solid var(--ink); }
 
-.foot { margin-top: 40px; padding: 0 33px; font-size: var(--t-xs); }
+.foot { margin-top: 40px; padding: 0 29px; font-size: var(--t-xs); }
 .foot a { color: var(--ink); text-decoration-color: var(--edge); text-underline-offset: 3px; }
 .foot a:hover { text-decoration-color: var(--ink); }
 
-/* ---- Middling desktops: the same row, layers as tall columns (8 wide) so the dots stay readable ---- */
-@media (min-width: 960px) and (max-width: 1179px) {
-  .flow { --cols: 8; --layer-max: calc(var(--pad) / 2); --dot-gap: 5px; }
+/* ---- Narrower desktops: the same row, layers as tall columns (8 wide) so the dots stay large ---- */
+@media (min-width: 1100px) and (max-width: 1239px) {
+  .flow { --cols: 8; --dot: 12px; }
+}
+@media (min-width: 960px) and (max-width: 1099px) {
+  .flow { --cols: 8; --dot: 10px; --pad: 220px; }
 }
 
 /* ---- Below 960px: the flow runs down the page ---- */
@@ -198,13 +200,11 @@ button:disabled { cursor: default; opacity: 0.5; }
   .flow {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "pad" "padrow" "cpad" "seen" "cseen" "l1" "cl1" "l2" "cl2" "answer" "canswer";
-    --layer-max: 420px;
-    --dot-gap: 5px;
     padding: 20px;
     align-items: start;
   }
   .flow > * { justify-self: start; }
-  .dots { justify-self: start; }
+  .dots { grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 5px; width: 100%; max-width: 420px; }
   .cap-l1, .cap-l2 { justify-self: start; width: auto; }
   .pad-row { max-width: 360px; width: 100%; flex-wrap: nowrap; }
   .pad-row button { padding: 0 14px; flex: none; }
