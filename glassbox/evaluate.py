@@ -9,8 +9,17 @@ import torch
 from torch import Tensor
 
 from glassbox.constants import SEED
-from glassbox.data import load_digits, load_fashion, load_letters, normalise
+from glassbox.data import (
+    cached,
+    load_digits,
+    load_drawn_digits,
+    load_drawn_fashion,
+    load_fashion,
+    load_letters,
+    normalise,
+)
 from glassbox.model import GlassBoxNet
+from glassbox.prepare import as_drawing_batch
 from glassbox.scribbles import GENERATOR_VERSION, make_scribbles
 from glassbox.threshold import catch_rate, confidence, pick_threshold
 
@@ -18,7 +27,8 @@ START = "<!-- results:start -->"
 END = "<!-- results:end -->"
 
 ROWS = [
-    ("Clothing images caught (Fashion-MNIST)", "fashion"),
+    ("Clothing caught, prepared like a drawing", "fashion_drawn"),
+    ("Clothing caught, original benchmark images", "fashion"),
     ("New scribbles caught", "scribbles"),
     ("Held-out letters caught", "letters"),
 ]
@@ -31,12 +41,42 @@ def _confidence(model: GlassBoxNet, pixels: Tensor):
 
 @torch.no_grad()
 def evaluate(model: GlassBoxNet, threshold: float, sets: dict[str, Tensor], digits) -> dict:
-    """Digit accuracy on `digits` (pixels, labels), and the share of each set caught."""
+    """On `digits` (pixels, labels): accuracy before the cut-off and the share that pass it.
+    For each junk set: the share caught by the cut-off."""
     x, y = digits
     probs = model.activations(normalise(x))["probs"]
     accuracy = float((probs.argmax(1) == y).float().mean())
+    answered = float((torch.as_tensor(confidence(probs)) >= threshold).float().mean())
     caught = {name: catch_rate(_confidence(model, px), threshold) for name, px in sets.items()}
-    return {"digit_accuracy": accuracy, "caught": caught, "threshold": threshold}
+    return {
+        "digit_accuracy": accuracy,
+        "digits_answered": answered,
+        "caught": caught,
+        "threshold": threshold,
+    }
+
+
+@torch.no_grad()
+def through_pad(model: GlassBoxNet, threshold: float, raw_digits, mode: str = "nearest") -> dict:
+    """Robustness check: raw 28x28 digits upscaled x10 with `mode`, then prepared like a drawing.
+
+    Shares are over all digits; one that comes out blank counts as wrong and not answered.
+    """
+    x, y = raw_digits
+    prepared, keep = as_drawing_batch(x, mode)
+    n = len(x)
+    if len(prepared) == 0:
+        return {"top1": 0.0, "accepted": 0.0, "correct_and_accepted": 0.0, "blank": n, "mode": mode}
+    probs = model.activations(normalise(prepared))["probs"]
+    right = probs.argmax(1) == y[keep]
+    ok = torch.as_tensor(confidence(probs)) >= threshold
+    return {
+        "top1": float(right.sum()) / n,
+        "accepted": float(ok.sum()) / n,
+        "correct_and_accepted": float((right & ok).sum()) / n,
+        "blank": int((~keep).sum()),
+        "mode": mode,
+    }
 
 
 def _pct(v: float) -> str:
@@ -49,6 +89,7 @@ def results_table(results: dict) -> str:
         "| | Plain network | With outlier exposure |",
         "|---|---|---|",
         f"| Digits read correctly | {_pct(base['digit_accuracy'])} | {_pct(oe['digit_accuracy'])} |",
+        f"| Digits it answers | {_pct(base['digits_answered'])} | {_pct(oe['digits_answered'])} |",
     ]
     for label, key in ROWS:
         lines.append(f"| {label} | {_pct(base['caught'][key])} | {_pct(oe['caught'][key])} |")
@@ -69,11 +110,16 @@ def main() -> None:
     parser.add_argument("--readme", type=Path, default=Path("README.md"))
     args = parser.parse_args()
 
-    _, val, test = load_digits(args.data)
-    cache = args.data / "cache" / f"scribbles_heldout_v{GENERATOR_VERSION}.pt"
+    # The same prepared digits and letters that training used (one shared loader).
+    _, val, test, dropped = load_drawn_digits(args.data)
+    _, _, raw_test = load_digits(args.data)
     sets = {
+        "fashion_drawn": load_drawn_fashion(args.data),
         "fashion": load_fashion(args.data),
-        "scribbles": torch.load(cache) if cache.exists() else make_scribbles(2000, SEED + 1, "test"),
+        "scribbles": cached(
+            args.data / "cache" / f"scribbles_heldout_v{GENERATOR_VERSION}.pt",
+            lambda: make_scribbles(2000, SEED + 1, "test"),
+        ),
         "letters": load_letters(args.data, "test"),
     }
     results = {}
@@ -83,7 +129,9 @@ def main() -> None:
         model.eval()
         t = pick_threshold(_confidence(model, val.tensors[0]))  # validation digits only
         results[key] = evaluate(model, t, sets, test.tensors)
-    results["sizes"] = {k: len(v) for k, v in sets.items()}
+        results[key]["through_pad_nearest"] = through_pad(model, t, raw_test.tensors, "nearest")
+    results["sizes"] = {"digits_test": len(test), **{k: len(v) for k, v in sets.items()}}
+    results["digits_dropped"] = dropped
     args.out.write_text(json.dumps(results, indent=2) + "\n")
     print(json.dumps(results, indent=2))
     table = results_table(results)

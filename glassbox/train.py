@@ -2,7 +2,7 @@
 
 import argparse
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -11,7 +11,7 @@ from torch import Tensor
 from torch.utils.data import TensorDataset
 
 from glassbox.constants import LAMBDA, SEED
-from glassbox.data import load_digits, load_fashion, load_letters, normalise
+from glassbox.data import cached, load_drawn_digits, load_drawn_fashion, load_letters, normalise
 from glassbox.losses import outlier_exposure_loss
 from glassbox.model import GlassBoxNet
 from glassbox.scribbles import GENERATOR_VERSION, make_scribbles
@@ -31,6 +31,7 @@ class TrainingData:
     letters_train: Tensor
     scribbles_train: Tensor
     scribbles_heldout: Tensor
+    digits_dropped: dict[str, int] = field(default_factory=dict)  # blank after as_drawing
 
 
 @dataclass
@@ -102,31 +103,24 @@ def train(data: TrainingData, outlier_exposure: bool, epochs: int = 5) -> list[S
     return snapshots
 
 
-def _cached(path: Path, make) -> Tensor:
-    if path.exists():
-        return torch.load(path)
-    t = make()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    torch.save(t, path)
-    return t
-
-
 def build_training_data(root: Path) -> TrainingData:
-    train_set, val_set, test_set = load_digits(root)
+    """Digits and letters prepared like a drawing; scribbles are drawn and prepared already."""
+    train_set, val_set, test_set, dropped = load_drawn_digits(root)
     cache = root / "cache"
     return TrainingData(
         digits_train=train_set,
         digits_val=val_set,
         digits_test=test_set,
-        letters_train=_cached(cache / "letters_train.pt", lambda: load_letters(root, "train")),
-        scribbles_train=_cached(
+        letters_train=load_letters(root, "train"),
+        scribbles_train=cached(
             cache / f"scribbles_train_v{GENERATOR_VERSION}.pt",
             lambda: make_scribbles(N_TRAIN_SCRIBBLES, SEED, "train"),
         ),
-        scribbles_heldout=_cached(
+        scribbles_heldout=cached(
             cache / f"scribbles_heldout_v{GENERATOR_VERSION}.pt",
             lambda: make_scribbles(N_HELDOUT_SCRIBBLES, SEED + 1, "test"),
         ),
+        digits_dropped=dropped,
     )
 
 
@@ -154,6 +148,8 @@ def main() -> None:
 
     start = time.time()
     data = build_training_data(args.data)
+    print(f"digits dropped as blank after as_drawing: {data.digits_dropped}")
+    print(f"data ready in {time.time() - start:.0f} s")
     base = train(data, outlier_exposure=False, epochs=args.epochs)
     oe = train(data, outlier_exposure=True, epochs=args.epochs)
     _report("baseline", base)
@@ -171,11 +167,11 @@ def main() -> None:
     g = torch.Generator().manual_seed(SEED)
     d_idx = torch.randperm(len(x_test), generator=g)[:25]
     n_scrib, n_let = 9, 8
-    fashion = load_fashion(args.data)
+    # Every fixture is a prepared image, the same as what the page feeds the network.
     outliers = torch.cat([
         make_scribbles(n_scrib, SEED + 2, "test"),
-        torch.load(args.data / "cache" / "letters_train.pt")[:n_let],
-        fashion[:25 - n_scrib - n_let],
+        data.letters_train[:n_let],
+        load_drawn_fashion(args.data)[:25 - n_scrib - n_let],
     ])
     pixels = torch.cat([x_test[d_idx], outliers])
     labels = torch.cat([y_test[d_idx], torch.full((25,), -1)])
