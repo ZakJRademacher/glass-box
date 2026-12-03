@@ -39,8 +39,10 @@ between 26.5% and 41.8% of each.
 - "Clothing caught, prepared like a drawing" is Fashion-MNIST passed through the same
   preparation as a drawing, which is what the page would see if you drew a shirt.
 - "Clothing caught, original benchmark images" is the standard Fashion-MNIST test set as it is
-  published, for comparison with other work. Clothing is never used in training or to choose
-  any setting.
+  published, for comparison with other work. The network never trains on clothing and no
+  setting was tuned against it, but the clothing and test-digit results were looked at during
+  development, and each once prompted a change (both described in docs/decisions.md), so they are
+  not numbers from a test set that was never seen.
 
 The first version learned a shortcut. Its digits were raw MNIST images while all of its practice
 junk had been through the page's preparation, so it most likely learned to spot preparation
