@@ -1,0 +1,25 @@
+{
+  "baseline": {
+    "digit_accuracy": 0.9750999808311462,
+    "caught": {
+      "fashion": 0.517,
+      "scribbles": 0.413,
+      "letters": 0.35325
+    },
+    "threshold": 0.7383600473403931
+  },
+  "outlier_exposure": {
+    "digit_accuracy": 0.9768000245094299,
+    "caught": {
+      "fashion": 0.422,
+      "scribbles": 0.967,
+      "letters": 0.98575
+    },
+    "threshold": 0.5087756514549255
+  },
+  "sizes": {
+    "fashion": 10000,
+    "scribbles": 2000,
+    "letters": 12000
+  }
+}
