@@ -14,7 +14,7 @@ from glassbox.constants import LAMBDA, SEED
 from glassbox.data import load_digits, load_fashion, load_letters, normalise
 from glassbox.losses import outlier_exposure_loss
 from glassbox.model import GlassBoxNet
-from glassbox.scribbles import make_scribbles
+from glassbox.scribbles import GENERATOR_VERSION, make_scribbles
 from glassbox.threshold import catch_rate, confidence, pick_threshold
 
 BATCH = 128
@@ -120,11 +120,11 @@ def build_training_data(root: Path) -> TrainingData:
         digits_test=test_set,
         letters_train=_cached(cache / "letters_train.pt", lambda: load_letters(root, "train")),
         scribbles_train=_cached(
-            cache / "scribbles_train.pt",
+            cache / f"scribbles_train_v{GENERATOR_VERSION}.pt",
             lambda: make_scribbles(N_TRAIN_SCRIBBLES, SEED, "train"),
         ),
         scribbles_heldout=_cached(
-            cache / "scribbles_heldout.pt",
+            cache / f"scribbles_heldout_v{GENERATOR_VERSION}.pt",
             lambda: make_scribbles(N_HELDOUT_SCRIBBLES, SEED + 1, "test"),
         ),
     )

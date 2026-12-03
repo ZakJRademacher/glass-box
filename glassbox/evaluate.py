@@ -11,7 +11,7 @@ from torch import Tensor
 from glassbox.constants import SEED
 from glassbox.data import load_digits, load_fashion, load_letters, normalise
 from glassbox.model import GlassBoxNet
-from glassbox.scribbles import make_scribbles
+from glassbox.scribbles import GENERATOR_VERSION, make_scribbles
 from glassbox.threshold import catch_rate, confidence, pick_threshold
 
 START = "<!-- results:start -->"
@@ -70,7 +70,7 @@ def main() -> None:
     args = parser.parse_args()
 
     _, val, test = load_digits(args.data)
-    cache = args.data / "cache" / "scribbles_heldout.pt"
+    cache = args.data / "cache" / f"scribbles_heldout_v{GENERATOR_VERSION}.pt"
     sets = {
         "fashion": load_fashion(args.data),
         "scribbles": torch.load(cache) if cache.exists() else make_scribbles(2000, SEED + 1, "test"),
