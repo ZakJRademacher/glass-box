@@ -18,10 +18,12 @@ practised on junk (letters and generated scribbles) and was taught to be unsure 
 <!-- results:start -->
 | | Plain network | With outlier exposure |
 |---|---|---|
-| Digits read correctly | 97.5% | 97.8% |
-| Clothing images caught (Fashion-MNIST) | 51.7% | 42.1% |
-| New scribbles caught | 41.3% | 96.9% |
-| Held-out letters caught | 35.3% | 98.9% |
+| Digits read correctly | 97.4% | 97.5% |
+| Digits it answers | 97.3% | 97.2% |
+| Clothing caught, prepared like a drawing | 26.5% | 87.6% |
+| Clothing caught, original benchmark images | 41.8% | 89.0% |
+| New scribbles caught | 30.0% | 87.6% |
+| Held-out letters caught | 30.4% | 93.9% |
 <!-- results:end -->
 
 It practised on pen-drawn junk and on filled, textured shapes. Letters and new scribbles are

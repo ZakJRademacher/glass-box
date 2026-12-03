@@ -1,25 +1,50 @@
 {
   "baseline": {
-    "digit_accuracy": 0.9750999808311462,
+    "digit_accuracy": 0.9739000201225281,
+    "digits_answered": 0.9729999899864197,
     "caught": {
-      "fashion": 0.517,
-      "scribbles": 0.413,
-      "letters": 0.35325
+      "fashion_drawn": 0.265,
+      "fashion": 0.4183,
+      "scribbles": 0.3005,
+      "letters": 0.30441666666666667
     },
-    "threshold": 0.7383600473403931
+    "threshold": 0.6993916630744934,
+    "through_pad_nearest": {
+      "top1": 0.9745,
+      "accepted": 0.9744,
+      "correct_and_accepted": 0.9602,
+      "blank": 0,
+      "mode": "nearest"
+    }
   },
   "outlier_exposure": {
-    "digit_accuracy": 0.9779999852180481,
+    "digit_accuracy": 0.9750999808311462,
+    "digits_answered": 0.972100019454956,
     "caught": {
-      "fashion": 0.4215,
-      "scribbles": 0.9685,
-      "letters": 0.9891666666666666
+      "fashion_drawn": 0.8758,
+      "fashion": 0.8898,
+      "scribbles": 0.876,
+      "letters": 0.9393333333333334
     },
-    "threshold": 0.5036371350288391
+    "threshold": 0.39810457825660706,
+    "through_pad_nearest": {
+      "top1": 0.973,
+      "accepted": 0.973,
+      "correct_and_accepted": 0.9558,
+      "blank": 0,
+      "mode": "nearest"
+    }
   },
   "sizes": {
+    "digits_test": 10000,
+    "fashion_drawn": 10000,
     "fashion": 10000,
     "scribbles": 2000,
     "letters": 12000
+  },
+  "digits_dropped": {
+    "train": 0,
+    "val": 0,
+    "test": 0
   }
 }
