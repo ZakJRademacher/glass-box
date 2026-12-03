@@ -1,6 +1,6 @@
 import "./style.css";
 import { createPad, PAD_SIZE, type Pad } from "./draw";
-import { createExamples, exampleCaption, upscale } from "./examples";
+import { createExamples, exampleCaption } from "./examples";
 import { loadManifest, loadSnapshot, type Manifest } from "./model";
 import { forward, type Weights } from "./net";
 import { prepare } from "./preprocess";
@@ -132,7 +132,7 @@ async function start() {
     try {
       const f = await examples.next();
       clearError();
-      pad.paint(upscale(Float32Array.from(f.pixels), 28, PAD_SIZE / 28));
+      pad.paint(Float32Array.from(f.pixels), 28);
       showNote(exampleCaption(f.label));
     } catch {
       showError("Couldn’t load the examples. Check your connection and try again.");

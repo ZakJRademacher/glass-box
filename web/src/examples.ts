@@ -19,15 +19,6 @@ export function exampleCaption(label: number): string {
   return label >= 0 ? `Example: a handwritten ${label}` : "Example: not a digit";
 }
 
-// Nearest-neighbour upscale of a side x side image: each pixel becomes a factor x factor block.
-export function upscale(pixels: Float32Array, side: number, factor: number): Float32Array {
-  const big = side * factor;
-  const out = new Float32Array(big * big);
-  for (let r = 0; r < big; r++)
-    for (let c = 0; c < big; c++) out[r * big + c] = pixels[Math.floor(r / factor) * side + Math.floor(c / factor)];
-  return out;
-}
-
 // Fetches fixtures.json once, on first use, and hands out examples in alternating order.
 export function createExamples(url: string): { next(): Promise<Fixture> } {
   let list: Promise<Fixture[]> | null = null;

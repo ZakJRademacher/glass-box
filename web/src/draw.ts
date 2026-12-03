@@ -22,8 +22,8 @@ export function acceptsPointer(e: { isPrimary?: boolean; button?: number }): boo
 
 export type Pad = {
   clear(): void;
-  // Replace the drawing with a PAD_SIZE x PAD_SIZE ink image (0..1 per pixel).
-  paint(ink: Float32Array): void;
+  // Replace the drawing with a small side x side ink image (0..1 per pixel), scaled up smoothly.
+  paint(pixels: Float32Array, side: number): void;
 };
 
 // onChange gets the ink and whether the change is finished (a lifted pointer, Clear or paint)
@@ -115,13 +115,20 @@ export function createPad(
       reset();
       onChange(read(), true);
     },
-    paint(ink) {
-      const image = ctx.createImageData(PAD_SIZE, PAD_SIZE);
-      for (let i = 0; i < ink.length; i++) {
-        const [r, g, b] = inkRGB(ink[i]);
+    paint(pixels, side) {
+      const small = document.createElement("canvas");
+      small.width = side;
+      small.height = side;
+      const sctx = small.getContext("2d")!;
+      const image = sctx.createImageData(side, side);
+      for (let i = 0; i < side * side; i++) {
+        const [r, g, b] = inkRGB(pixels[i]);
         image.data.set([r, g, b, 255], i * 4);
       }
-      ctx.putImageData(image, 0, 0);
+      sctx.putImageData(image, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(small, 0, 0, PAD_SIZE, PAD_SIZE);
       onChange(read(), true);
     },
   };

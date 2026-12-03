@@ -106,3 +106,46 @@ test("a second finger does not break the stroke, and only lifting the first one 
   expect(changes).toEqual([true]); // the stroke is finished once, on the first finger's lift
   vi.unstubAllGlobals();
 });
+
+test("paint scales a small example smoothly onto the whole pad and reports a finished change", () => {
+  const calls: unknown[][] = [];
+  const ctx = {
+    fillStyle: "",
+    strokeStyle: "",
+    lineWidth: 0,
+    lineCap: "",
+    lineJoin: "",
+    imageSmoothingEnabled: false,
+    imageSmoothingQuality: "low",
+    fillRect() {},
+    drawImage(...args: unknown[]) {
+      calls.push([...args, this.imageSmoothingEnabled, this.imageSmoothingQuality]);
+    },
+    getImageData: () => ({ data: new Uint8ClampedArray(280 * 280 * 4) }),
+  };
+  let put: Uint8ClampedArray | null = null;
+  const small = {
+    width: 0,
+    height: 0,
+    getContext: () => ({
+      createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+      putImageData: (img: { data: Uint8ClampedArray }) => (put = img.data),
+    }),
+  };
+  vi.stubGlobal("document", { createElement: () => small });
+  const canvas = {
+    width: 0,
+    height: 0,
+    style: {} as Record<string, string>,
+    getContext: () => ctx,
+    addEventListener() {},
+  };
+  const changes: boolean[] = [];
+  const pad = createPad(canvas as unknown as HTMLCanvasElement, (_ink, done) => changes.push(done));
+  pad.paint(Float32Array.from([1, 0, 0, 0]), 2);
+  expect(small.width).toBe(2);
+  expect(Array.from(put!.slice(0, 8))).toEqual([...inkRGB(1), 255, ...inkRGB(0), 255]);
+  expect(calls).toEqual([[small, 0, 0, 280, 280, true, "high"]]);
+  expect(changes).toEqual([true]);
+  vi.unstubAllGlobals();
+});
