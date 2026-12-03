@@ -8,6 +8,7 @@ from torch.utils.data import TensorDataset
 from torchvision import datasets
 
 from glassbox.constants import EXCLUDED_LETTERS, MEAN, SEED, STD
+from glassbox.prepare import mnist_prepare
 
 N_VAL = 5_000
 
@@ -43,10 +44,13 @@ def fix_emnist_orientation(images: torch.Tensor) -> torch.Tensor:
 
 
 def load_letters(root: Path, split: Literal["train", "test"]) -> torch.Tensor:
-    """EMNIST letters without the look-alike letters, upright, [N,784] in 0..1."""
+    """EMNIST letters without the look-alike letters, upright, prepared like MNIST, [N,784] in 0..1."""
     ds = datasets.EMNIST(root, split="letters", train=(split == "train"), download=True)
     keep = letter_keep_mask(ds.targets)
-    return _to_float(fix_emnist_orientation(ds.data[keep]))
+    imgs = fix_emnist_orientation(ds.data[keep]).float().div(255)
+    # EMNIST pads letters differently from MNIST, so prepare them like a drawing.
+    prepared = [mnist_prepare(im) for im in imgs]
+    return torch.stack([p for p in prepared if p is not None])
 
 
 def load_fashion(root: Path) -> torch.Tensor:

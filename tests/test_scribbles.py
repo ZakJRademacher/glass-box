@@ -15,3 +15,9 @@ def test_scribble_styles_differ():
     tr = make_scribbles(500, 0, "train").mean()
     te = make_scribbles(500, 0, "test").mean()
     assert abs(tr - te) > 0.01
+
+
+def test_test_style_not_saturated():
+    x = make_scribbles(200, 0, "test")
+    assert ((x > 0.5).float().mean(1) <= 0.45).all()
+    assert (x.sum(1) > 0).all()
