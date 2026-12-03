@@ -48,6 +48,7 @@ export function createPad(
     e.preventDefault();
     canvas.setPointerCapture(e.pointerId);
     last = point(e);
+    ctx.fillStyle = "#fff"; // reset() leaves it black
     ctx.beginPath();
     ctx.arc(last.x, last.y, ctx.lineWidth / 2, 0, Math.PI * 2);
     ctx.fill();
