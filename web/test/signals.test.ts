@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import type { Activations, Layer, Weights } from "../src/net";
-import { curvePath, isRowLayout, strokeFor, topContributions, traceSignal } from "../src/signals";
+import type { Layer } from "../src/net";
+import { hiddenLinks, inputLinks, largestWeights, outputLinks, topContributions, topK } from "../src/signals";
 
 const layer = (rows: number[][]): Layer => ({
   w: Float32Array.from(rows.flat()),
@@ -8,17 +8,36 @@ const layer = (rows: number[][]): Layer => ({
   inSize: rows[0].length,
   outSize: rows.length,
 });
+const f32 = (xs: number[]) => Float32Array.from(xs);
+const sorted = <T extends { from: number; to: number }>(xs: T[]) =>
+  [...xs].sort((a, b) => a.to - b.to || a.from - b.from);
+
+test("topK returns the indices of the k largest positive scores, biggest first, ties to the lower index", () => {
+  const s = [3, -1, 5, 0, 5, 2];
+  expect(topK(s.length, (i) => s[i], 3)).toEqual([2, 4, 0]);
+  expect(topK(s.length, (i) => s[i], 10)).toEqual([2, 4, 0, 5]); // zero and negative never count
+  expect(topK(s.length, (i) => s[i], 0)).toEqual([]);
+});
+
+test("topK on a long list matches a full sort", () => {
+  const n = 5000;
+  const s = Array.from({ length: n }, (_, i) => Math.sin(i * 12.9898) * 43758.5453 % 1);
+  const want = Array.from({ length: n }, (_, i) => i)
+    .filter((i) => s[i] > 0)
+    .sort((a, b) => s[b] - s[a] || a - b)
+    .slice(0, 300);
+  expect(topK(n, (i) => s[i], 300)).toEqual(want);
+});
 
 test("topContributions keeps the largest positive weight x activation terms, biggest first", () => {
   // Row 1 of a 2x4 layer: [1, -2, 0.5, 3]; activations [2, 1, 6, 0.5]
   // terms: 1*2 = 2, -2*1 = -2, 0.5*6 = 3, 3*0.5 = 1.5
-  const w = Float32Array.from([9, 9, 9, 9, 1, -2, 0.5, 3]);
-  const acts = Float32Array.from([2, 1, 6, 0.5]);
+  const w = f32([9, 9, 9, 9, 1, -2, 0.5, 3]);
+  const acts = f32([2, 1, 6, 0.5]);
   expect(topContributions(w, 4, 1, acts, 2)).toEqual([
     { index: 2, value: 3 },
     { index: 0, value: 2 },
   ]);
-  // Asking for more than exist: negatives and zeros are never included.
   expect(topContributions(w, 4, 1, acts, 5)).toEqual([
     { index: 2, value: 3 },
     { index: 0, value: 2 },
@@ -27,64 +46,63 @@ test("topContributions keeps the largest positive weight x activation terms, big
   expect(topContributions(w, 4, 1, new Float32Array(4), 3)).toEqual([]);
 });
 
-test("traceSignal follows the winner back through both layers, strengths relative to the largest", () => {
-  const dummy = layer([[0]]);
-  // Second layer (h1 -> h2): 2 neurons, 3 inputs. Output layer (h2 -> logits): 2 classes, 2 inputs.
-  const weights: Weights = [dummy, layer([[3, -1, 1], [1, 1, 5]]), layer([[0, 0], [2, 1]])];
-  const acts: Activations = {
-    h1: Float32Array.from([1, 2, 0]),
-    h2: Float32Array.from([1, 3]),
-    logits: new Float32Array(2),
-    probs: new Float32Array(2),
-  };
-  // Class 1: h2 terms 2*1 = 2 (j=0), 1*3 = 3 (j=1).
-  // j=1: h1 terms 1*1 = 1, 1*2 = 2, 5*0 = 0.  j=0: 3*1 = 3, -1*2 = -2, 1*0 = 0.
-  const s = traceSignal(weights, acts, 1);
-  expect(s.outputs).toEqual([
-    { j: 1, strength: 1 },
-    { j: 0, strength: 2 / 3 },
+test("largestWeights picks the largest |w| (negatives too), as from-input, to-output pairs", () => {
+  // out 0: [0.1, -0.9, 0.3]; out 1: [0.5, 0.2, -0.4]
+  const l = layer([[0.1, -0.9, 0.3], [0.5, 0.2, -0.4]]);
+  const got = largestWeights(l, 3);
+  expect(got.map(({ from, to }) => [from, to])).toEqual([[1, 0], [0, 1], [2, 1]]);
+  expect(got[0].strength).toBeCloseTo(1, 6);
+  expect(got[2].strength).toBeCloseTo(0.4 / 0.9, 6);
+});
+
+test("inputLinks: the most active first-layer neurons, each with its strongest ink pixels", () => {
+  // A 4-pixel picture and 3 first-layer neurons.
+  const w1 = layer([
+    [1, 2, 3, 4], // neuron 0 (activation 5)
+    [4, 0, -1, 1], // neuron 1 (activation 0: never chosen)
+    [0, 1, 1, 0.5], // neuron 2 (activation 2)
   ]);
-  expect(s.links).toEqual([
-    { i: 1, j: 1, strength: 2 / 3 },
-    { i: 0, j: 1, strength: 1 / 3 },
-    { i: 0, j: 0, strength: 1 },
+  const ink = f32([0.5, 1, 0, 1]); // pixel 2 has no ink, so it never starts a line
+  const h1 = f32([5, 0, 2]);
+  // neuron 0 terms: 0.5, 2, 0, 4 -> top 2: p3 (4), p1 (2).  neuron 2 terms: 0, 1, 0, 0.5 -> p1 (1), p3 (0.5)
+  const got = inputLinks(w1, ink, h1, 2, 2);
+  expect(sorted(got)).toEqual([
+    { from: 1, to: 0, strength: 2 / 4 },
+    { from: 3, to: 0, strength: 1 },
+    { from: 1, to: 2, strength: 1 / 4 },
+    { from: 3, to: 2, strength: 0.5 / 4 },
   ]);
+  expect(inputLinks(w1, ink, h1, 1, 3).every((l) => l.to === 0)).toBe(true);
+  expect(inputLinks(w1, new Float32Array(4), h1, 2, 3)).toEqual([]);
 });
 
-test("traceSignal keeps only the top 6 second-layer and top 3 first-layer neurons by default", () => {
-  const n = 10;
-  const ones = (r: number, c: number) => Array.from({ length: r }, () => new Array(c).fill(1));
-  const weights: Weights = [layer([[0]]), layer(ones(n, n)), layer(ones(2, n))];
-  const ramp = Float32Array.from({ length: n }, (_, k) => k + 1);
-  const s = traceSignal(weights, { h1: ramp, h2: ramp, logits: new Float32Array(2), probs: new Float32Array(2) }, 0);
-  expect(s.outputs.map((o) => o.j)).toEqual([9, 8, 7, 6, 5, 4]);
-  expect(s.links).toHaveLength(18);
-  expect(s.links.slice(0, 3).map((l) => l.i)).toEqual([9, 8, 7]);
+test("hiddenLinks: the largest positive w2[j][i] * h1[i] terms over the whole layer pair", () => {
+  const w2 = layer([
+    [1, -1, 2], // j=0: terms 1*3=3, -1*1=-1, 2*0=0
+    [0.5, 4, 1], // j=1: terms 1.5, 4, 0
+  ]);
+  const h1 = f32([3, 1, 0]);
+  expect(sorted(hiddenLinks(w2, h1, 2))).toEqual([
+    { from: 0, to: 0, strength: 3 / 4 },
+    { from: 1, to: 1, strength: 1 },
+  ]);
+  expect(hiddenLinks(w2, h1, 10)).toHaveLength(3);
 });
 
-test("curvePath bends along the direction of flow", () => {
-  expect(curvePath({ x: 0, y: 0 }, { x: 100, y: 40 }, true)).toBe("M0 0 C50 0 50 40 100 40");
-  expect(curvePath({ x: 0, y: 0 }, { x: 100, y: 40 }, false)).toBe("M0 0 C0 20 100 20 100 40");
-  expect(curvePath({ x: 1.26, y: 2 }, { x: 3, y: 4.04 }, true)).toBe("M1.3 2 C2.1 2 2.1 4 3 4");
-});
-
-test("curvePath with a span runs straight to the gap, bends only inside it, then runs straight on", () => {
-  expect(curvePath({ x: 0, y: 0 }, { x: 100, y: 40 }, true, { from: 30, to: 70 })).toBe("M0 0 L30 0 C50 0 50 40 70 40 L100 40");
-  expect(curvePath({ x: 0, y: 0 }, { x: 100, y: 40 }, false, { from: 10, to: 30 })).toBe("M0 0 L0 10 C0 20 100 20 100 30 L100 40");
-  // A span outside the two points is clamped to them.
-  expect(curvePath({ x: 0, y: 0 }, { x: 100, y: 40 }, true, { from: -20, to: 140 })).toBe("M0 0 L0 0 C50 0 50 40 100 40 L100 40");
-});
-
-test("strokeFor scales width and opacity with strength, clamped to 0..1", () => {
-  expect(strokeFor(1)).toEqual({ width: 2.75, opacity: 0.85 });
-  expect(strokeFor(0)).toEqual({ width: 0.75, opacity: 0.18 });
-  expect(strokeFor(2)).toEqual(strokeFor(1));
-  const half = strokeFor(0.5);
-  expect(half.width).toBeCloseTo(1.75, 6);
-  expect(half.opacity).toBeCloseTo(0.515, 6);
-});
-
-test("isRowLayout is true when the next stage sits to the right", () => {
-  expect(isRowLayout({ right: 300 }, { left: 340 })).toBe(true);
-  expect(isRowLayout({ right: 300 }, { left: 0 })).toBe(false);
+test("outputLinks: every positive term; lines into the winner are emphasised, the rest dimmed", () => {
+  const w3 = layer([
+    [1, 2], // class 0: terms 1*1=1, 2*2=4
+    [3, -1], // class 1: terms 3, -2
+  ]);
+  const h2 = f32([1, 2]);
+  expect(sorted(outputLinks(w3, h2, null))).toEqual([
+    { from: 0, to: 0, strength: 1 / 4 },
+    { from: 1, to: 0, strength: 1 },
+    { from: 0, to: 1, strength: 3 / 4 },
+  ]);
+  // Winner 1: its own lines scale to its own largest term; the others are dimmed to 35%.
+  const won = sorted(outputLinks(w3, h2, 1));
+  expect(won[0]).toEqual({ from: 0, to: 0, strength: 0.35 * (1 / 4) });
+  expect(won[1]).toEqual({ from: 1, to: 0, strength: 0.35 });
+  expect(won[2]).toEqual({ from: 0, to: 1, strength: 1 });
 });

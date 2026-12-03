@@ -47,35 +47,20 @@ button {
 button:hover:not(:disabled) { border-color: var(--muted); background: #fff; }
 button:disabled { cursor: default; opacity: 0.5; }
 
-/* ---- The flow pane ---- */
+/* ---- The flow pane: pad, the network diagram, the answer ---- */
 .flow {
-  --pad: 240px;
-  --cols: 16;
-  --dot: 11px;
-  --dot-gap: 3px;
-  --layer-w: calc(var(--cols) * var(--dot) + (var(--cols) - 1) * var(--dot-gap));
   position: relative;
   display: grid;
-  /* Fixed stages with gap columns between them; the gaps either side of the second layer
-     take the spare width, since that is where the signal lines bend. */
-  grid-template-columns: var(--pad) 32px 56px 32px var(--layer-w) minmax(72px, 1fr) var(--layer-w) minmax(40px, 1fr) 10.5rem;
-  grid-template-areas:
-    "pad    .      seen   .      l1  . l2  . answer"
-    "padrow padrow padrow padrow .   . .   . ."
-    "cpad   .      cseen  .      cl1 . cl2 . canswer";
+  grid-template-columns: 240px minmax(0, 1fr) 10rem;
+  column-gap: 32px;
   align-items: center;
   padding: 28px;
   background: var(--pane);
   border: 1px solid var(--edge);
   border-radius: 18px;
 }
-.flow > :not(.signals) { position: relative; z-index: 1; }
 
-.signals { position: absolute; inset: 0; z-index: 0; overflow: visible; pointer-events: none; }
-.signals path { fill: none; stroke: var(--glow); stroke-linecap: round; animation: signal-in 0.45s ease-out both; }
-@keyframes signal-in { from { opacity: 0; } }
-
-.pad-area { grid-area: pad; width: 100%; max-width: 360px; }
+.pad-area { position: relative; width: 100%; max-width: 360px; }
 #pad {
   display: block; width: 100%; height: auto; aspect-ratio: 1;
   background: var(--ink); border-radius: 12px; cursor: crosshair; touch-action: none;
@@ -87,26 +72,20 @@ button:disabled { cursor: default; opacity: 0.5; }
 }
 .example-note.fading { opacity: 0; }
 
-.pad-row { grid-area: padrow; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.pad-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
 .compact { display: none; }
 
-.seen { grid-area: seen; display: block; width: 100%; aspect-ratio: 1; image-rendering: pixelated; border-radius: 6px; border: 1px solid var(--edge); }
+.caption { margin: 14px 0 0; font-size: var(--t-xs); color: var(--muted); }
 
-.dots { display: grid; grid-template-columns: repeat(var(--cols), var(--dot)); gap: var(--dot-gap); }
-.l1 { grid-area: l1; }
-.l2 { grid-area: l2; }
-/* Every dot is opaque (off: --pane inside an --edge ring), so lines behind it never show across it. */
-.dot {
-  --mix: calc(var(--a, 0) * 100%);
-  aspect-ratio: 1; border-radius: 50%;
-  border: 1px solid color-mix(in srgb, var(--glow) var(--mix), var(--edge));
-  background: color-mix(in srgb, var(--glow) var(--mix), var(--pane));
-  transition: background-color 0.12s, border-color 0.12s, box-shadow 0.2s;
-}
-.dot.hot { box-shadow: 0 0 6px 1px rgb(var(--glow-rgb) / 0.55), 0 0 14px 3px rgb(var(--glow-rgb) / 0.2); }
+/* The canvas draws everything inside; the captions sit under their columns (placed by script). */
+.diagram { position: relative; min-width: 0; }
+#net { display: block; width: 100%; height: 440px; }
+.diagram-captions { position: relative; height: 3em; }
+.diagram-captions .caption { position: absolute; top: 0; margin: 6px 0 0; line-height: 1.3; }
+.diagram-captions .centred { transform: translateX(-50%); text-align: center; }
 
 /* ---- The answer ---- */
-.answer { grid-area: answer; display: grid; gap: 14px; align-content: center; }
+.answer { display: grid; gap: 4px; align-content: center; }
 .verdict { display: grid; justify-items: start; }
 .numeral {
   position: relative; font-family: var(--serif); font-size: var(--numeral); line-height: 1; height: 1em;
@@ -120,31 +99,6 @@ button:disabled { cursor: default; opacity: 0.5; }
 .answer[data-state="unsure"] .numeral { color: var(--doubt); }
 .answer[data-state="empty"] .numeral { color: var(--muted); }
 .sure { margin: 10px 0 0; min-height: calc(2 * 1.4em); font-size: var(--t-s); line-height: 1.4; color: var(--muted); }
-
-.chart { --label: 1.25rem; position: relative; padding-bottom: 20px; }
-.bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.bars li { display: grid; grid-template-columns: var(--label) minmax(0, 1fr); align-items: center; height: 12px; }
-.digit { font-size: var(--t-xs); line-height: 1; color: var(--muted); }
-.track { position: relative; height: 4px; border-radius: 2px; background: var(--edge); overflow: hidden; }
-.fill { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--muted); opacity: 0.45; border-radius: 2px; }
-.chosen .fill { background: var(--glow); opacity: 1; }
-.chosen .digit { color: var(--ink); font-weight: 600; }
-.chart::before {
-  content: ""; position: absolute; top: -4px; bottom: 16px; width: 1px; background: var(--doubt);
-  left: calc(var(--label) + (100% - var(--label)) * var(--cut, 0.5));
-}
-.cut-label {
-  position: absolute; bottom: 0; transform: translateX(-50%); font-size: var(--t-xs); line-height: 1; color: var(--doubt);
-  left: calc(var(--label) + (100% - var(--label)) * var(--cut, 0.5)); white-space: nowrap;
-}
-
-/* ---- Captions ---- */
-.caption { margin: 14px 0 0; align-self: start; font-size: var(--t-xs); color: var(--muted); }
-.cap-pad { grid-area: cpad; }
-.cap-seen { grid-area: cseen; white-space: nowrap; }
-.cap-l1 { grid-area: cl1; }
-.cap-l2 { grid-area: cl2; }
-.cap-answer { grid-area: canswer; }
 
 /* ---- Training ---- */
 .training {
@@ -187,25 +141,11 @@ button:disabled { cursor: default; opacity: 0.5; }
 .foot a { color: var(--ink); text-decoration-color: var(--edge); text-underline-offset: 3px; }
 .foot a:hover { text-decoration-color: var(--ink); }
 
-/* ---- Narrower desktops: the same row, layers as tall columns (8 wide) so the dots stay large ---- */
-@media (min-width: 1100px) and (max-width: 1239px) {
-  .flow { --cols: 8; --dot: 12px; }
-}
-@media (min-width: 960px) and (max-width: 1099px) {
-  .flow { --cols: 8; --dot: 10px; --pad: 220px; }
-}
-
-/* ---- Below 960px: the flow runs down the page ---- */
+/* ---- Below 960px: pad on top, then the diagram at full width, then the answer ---- */
 @media (max-width: 959px) {
-  .flow {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "pad" "padrow" "cpad" "seen" "cseen" "l1" "cl1" "l2" "cl2" "answer" "canswer";
-    padding: 20px;
-    align-items: start;
-  }
-  .flow > * { justify-self: start; }
-  .dots { grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 5px; width: 100%; max-width: 420px; }
-  .cap-l1, .cap-l2 { justify-self: start; width: auto; }
+  .flow { grid-template-columns: minmax(0, 1fr); padding: 20px; row-gap: 20px; }
+  .pad-stack { max-width: 360px; }
+  #net { height: 460px; }
   .pad-row { max-width: 360px; width: 100%; flex-wrap: nowrap; }
   .pad-row button { padding: 0 14px; flex: none; }
   .compact { display: flex; align-items: baseline; gap: 6px; margin-left: auto; min-width: 0; }
@@ -213,12 +153,8 @@ button:disabled { cursor: default; opacity: 0.5; }
   .compact-note { font-size: var(--t-xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .compact[data-state="sure"] .compact-mark { text-decoration: underline 3px var(--glow); text-underline-offset: 4px; }
   .compact[data-state="unsure"] .compact-mark { color: var(--doubt); }
-  /* Captions sit on the pane colour so the lines pass behind them; extra space below is where lines run. */
-  .caption { margin: 10px 0 36px; padding-right: 8px; background: var(--pane); }
-  .cap-answer { margin-bottom: 0; }
-  .seen { width: 112px; }
-  .answer { width: 100%; max-width: 420px; grid-template-columns: 8.5rem minmax(0, 1fr); align-items: center; column-gap: 20px; }
-  .sure { min-height: calc(3 * 1.4em); }
+  .verdict { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 20px; }
+  .sure { margin: 0; }
   .training {
     grid-template-columns: 44px minmax(0, 1fr) auto;
     grid-template-areas: "play label step" "slider slider slider" "stats stats stats" "error error error";

@@ -1,5 +1,4 @@
 // Pure helpers and renderers for the page. Nothing here touches the network or the pad.
-import { inkRGB } from "./draw";
 import type { Manifest } from "./model";
 import type { Activations } from "./net";
 
@@ -61,74 +60,13 @@ export function trainingText(
   };
 }
 
-function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
-  return canvas.getContext("2d")!;
-}
-
-// The 28x28 image the network gets, in the pad's colours, one canvas pixel per input pixel.
-export function drawPixels(canvas: HTMLCanvasElement, pixels: Float32Array | null): void {
-  const n = 28;
-  canvas.width = n;
-  canvas.height = n;
-  const ctx = context2d(canvas);
-  const image = ctx.createImageData(n, n);
-  for (let i = 0; i < n * n; i++) {
-    const [r, g, b] = inkRGB(pixels ? pixels[i] : 0);
-    image.data.set([r, g, b, 255], i * 4);
-  }
-  ctx.putImageData(image, 0, 0);
-}
-
-// One span per neuron; the grid is sized to its own count, so it looks the same empty or full.
-export function buildDots(grid: HTMLElement, count: number): HTMLElement[] {
-  grid.replaceChildren();
-  const dots: HTMLElement[] = [];
-  for (let i = 0; i < count; i++) {
-    const dot = document.createElement("span");
-    dot.className = "dot";
-    grid.appendChild(dot);
-    dots.push(dot);
-  }
-  return dots;
-}
-
-// Fill each dot with amber at its brightness; the brightest also glow.
-export function paintDots(dots: HTMLElement[], values: Float32Array | null): void {
-  const b = values ? brightness(values) : [];
-  dots.forEach((dot, i) => {
-    const a = b[i] ?? 0;
-    dot.style.setProperty("--a", a.toFixed(3));
-    dot.classList.toggle("hot", a > 0.6);
-  });
-}
-
+// The ten chances as a plain list for screen readers (the diagram draws the bars).
 export function buildBars(list: HTMLElement): void {
-  list.replaceChildren();
-  for (let d = 0; d < 10; d++) {
-    const li = document.createElement("li");
-    const digit = document.createElement("span");
-    digit.className = "digit";
-    digit.textContent = String(d);
-    const track = document.createElement("span");
-    track.className = "track";
-    const fill = document.createElement("span");
-    fill.className = "fill";
-    track.appendChild(fill);
-    li.append(digit, track);
-    list.appendChild(li);
-  }
+  list.replaceChildren(...Array.from({ length: 10 }, () => document.createElement("li")));
 }
 
-// Bar widths per digit, the winner lit, and the cut-off line's position (--cut on the list's
-// holder, which draws the line and its label).
-export function renderBars(list: HTMLElement, probs: Float32Array | null, threshold: number, chosen: number | null): void {
-  (list.parentElement ?? list).style.setProperty("--cut", threshold.toFixed(4));
-  const rows = list.children;
-  for (let d = 0; d < 10; d++) {
-    const row = rows[d] as HTMLElement;
-    const p = probs ? probs[d] : 0;
-    (row.querySelector(".fill") as HTMLElement).style.width = `${p * 100}%`;
-    row.classList.toggle("chosen", chosen === d);
-    row.setAttribute("aria-label", `${d}: ${(p * 100).toFixed(0)}%`);
-  }
+export function renderBars(list: HTMLElement, probs: Float32Array | null): void {
+  Array.from(list.children).forEach((li, d) => {
+    li.textContent = `${d}: ${probs ? Math.round(probs[d] * 100) : 0}%`;
+  });
 }

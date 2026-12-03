@@ -16,39 +16,38 @@
       </header>
 
       <section class="flow" id="flow" aria-label="The network at work">
-        <svg class="signals" id="signals" aria-hidden="true" focusable="false"></svg>
-
-        <div class="pad-area">
-          <canvas id="pad" aria-label="Drawing pad: draw a digit with your finger or mouse"></canvas>
-          <p class="example-note" id="example-note" hidden></p>
+        <div class="pad-stack">
+          <div class="pad-area">
+            <canvas id="pad" aria-label="Drawing pad: draw a digit with your finger or mouse"></canvas>
+            <p class="example-note" id="example-note" hidden></p>
+          </div>
+          <div class="pad-row">
+            <button type="button" id="clear" disabled>Clear</button>
+            <button type="button" id="example" disabled>Show an example</button>
+            <span class="compact" id="compact" aria-hidden="true"><span class="compact-mark" id="compact-mark"></span><span class="compact-note" id="compact-note"></span></span>
+          </div>
+          <p class="caption">Your drawing</p>
         </div>
-        <div class="pad-row">
-          <button type="button" id="clear" disabled>Clear</button>
-          <button type="button" id="example" disabled>Show an example</button>
-          <span class="compact" id="compact" aria-hidden="true"><span class="compact-mark" id="compact-mark"></span><span class="compact-note" id="compact-note"></span></span>
+
+        <div class="diagram">
+          <canvas id="net" role="img" aria-label="Network diagram: the picture feeds 128 neurons, then 64, then 10 answers; brighter lines carry more signal"></canvas>
+          <div class="diagram-captions" aria-hidden="true">
+            <p class="caption" data-col="input">What it sees</p>
+            <p class="caption centred" data-col="l1">First layer, 128 neurons</p>
+            <p class="caption centred" data-col="l2">Second layer, 64 neurons</p>
+            <p class="caption" data-col="out">Answers 0–9</p>
+          </div>
         </div>
-        <p class="caption cap-pad">Your drawing</p>
-
-        <canvas id="seen" class="seen" width="28" height="28" role="img" aria-label="The 28 by 28 picture the network gets"></canvas>
-        <p class="caption cap-seen">What it sees</p>
-
-        <div class="dots l1" id="l1" role="img" aria-label="First layer: 128 neurons, filled amber when active"></div>
-        <p class="caption cap-l1">First layer, 128 neurons</p>
-
-        <div class="dots l2" id="l2" role="img" aria-label="Second layer: 64 neurons, filled amber when active"></div>
-        <p class="caption cap-l2">Second layer, 64 neurons</p>
 
         <div class="answer" id="answer" data-state="empty">
           <div class="verdict" aria-hidden="true">
             <span class="numeral" id="big">–</span>
             <p class="sure" id="small">Loading the network…</p>
           </div>
-          <div class="chart">
-            <ol class="bars" id="bars" aria-label="How likely each digit is"></ol>
-            <span class="cut-label" aria-hidden="true">cut-off</span>
-          </div>
+          <p class="caption">Its answer</p>
         </div>
-        <p class="caption cap-answer">Its answer</p>
+
+        <ol class="visually-hidden" id="bars" aria-label="How likely each digit is"></ol>
       </section>
       <p class="visually-hidden" id="said" aria-live="polite"></p>
 

@@ -1,132 +1,120 @@
-// The signal lines: which neurons pushed the network towards its answer, drawn as curves.
-import type { Activations, Weights } from "./net";
+// Which connections to draw: the signal on a connection is weight x the sending neuron's activation.
+// Weights are row-major [out][in]. All selections use a bounded heap, never a full sort.
+import type { Layer } from "./net";
 
 export type Contribution = { index: number; value: number };
-export type Signal = {
-  outputs: { j: number; strength: number }[]; // second-layer neuron j -> answer
-  links: { i: number; j: number; strength: number }[]; // first-layer neuron i -> second-layer neuron j
-};
-type Point = { x: number; y: number };
+// A connection from a neuron (or pixel) in the sending layer to one in the receiving layer.
+// strength is 0..1, relative to the largest signal in the same layer pair.
+export type Link = { from: number; to: number; strength: number };
 
-// The k largest positive terms w[row][i] * acts[i] (w row-major [out][in]), biggest first.
-export function topContributions(w: Float32Array, inSize: number, row: number, acts: Float32Array, k: number): Contribution[] {
-  const out: Contribution[] = [];
-  for (let i = 0; i < inSize; i++) {
-    const value = w[row * inSize + i] * acts[i];
-    if (value > 0) out.push({ index: i, value });
-  }
-  out.sort((a, b) => b.value - a.value || a.index - b.index);
-  return out.slice(0, k);
-}
-
-// For the winning class: its top second-layer helpers, and for each of those its top first-layer helpers.
-// Strengths are relative to the largest term in the same group, so each group's strongest line is 1.
-export function traceSignal(weights: Weights, acts: Activations, winner: number, k2 = 6, k1 = 3): Signal {
-  const [, l2, l3] = weights;
-  const top2 = topContributions(l3.w, l3.inSize, winner, acts.h2, k2);
-  const raw = top2.flatMap(({ index: j }) =>
-    topContributions(l2.w, l2.inSize, j, acts.h1, k1).map(({ index: i, value }) => ({ i, j, value })),
-  );
-  const max2 = top2.length ? top2[0].value : 1;
-  const max1 = raw.reduce((m, l) => Math.max(m, l.value), 0) || 1;
-  return {
-    outputs: top2.map(({ index, value }) => ({ j: index, strength: value / max2 })),
-    links: raw.map(({ i, j, value }) => ({ i, j, strength: value / max1 })),
+// Indices of the k largest positive scores, biggest first (ties to the lower index).
+export function topK(n: number, score: (i: number) => number, k: number): number[] {
+  if (k <= 0) return [];
+  // Min-heap of [score, index] holding the best k so far; the root is the weakest of them.
+  const hs: number[] = [];
+  const hi: number[] = [];
+  const weaker = (a: number, b: number) => hs[a] < hs[b] || (hs[a] === hs[b] && hi[a] > hi[b]);
+  const swap = (a: number, b: number) => {
+    [hs[a], hs[b]] = [hs[b], hs[a]];
+    [hi[a], hi[b]] = [hi[b], hi[a]];
   };
-}
-
-const r1 = (n: number) => Math.round(n * 10) / 10;
-
-// A curve from a to b along the flow: sideways in a row, downwards in a column. Given a span (the
-// gap between two stages, as positions along the flow), the line runs straight to the gap, bends
-// only inside it, and runs straight on to b, so the bend never lands on a grid of dots.
-export function curvePath(a: Point, b: Point, horizontal: boolean, span?: { from: number; to: number }): string {
-  const [ax, ay, bx, by] = [r1(a.x), r1(a.y), r1(b.x), r1(b.y)];
-  const [start, end] = horizontal ? [a.x, b.x] : [a.y, b.y];
-  const lo = Math.min(start, end);
-  const hi = Math.max(start, end);
-  const rawFrom = span ? Math.min(hi, Math.max(lo, span.from)) : start;
-  const rawTo = span ? Math.min(hi, Math.max(lo, span.to)) : end;
-  const [from, to, mid] = [r1(rawFrom), r1(rawTo), r1((rawFrom + rawTo) / 2)];
-  if (horizontal) {
-    const curve = `C${mid} ${ay} ${mid} ${by} ${to} ${by}`;
-    return span ? `M${ax} ${ay} L${from} ${ay} ${curve} L${bx} ${by}` : `M${ax} ${ay} ${curve}`;
-  }
-  const curve = `C${ax} ${mid} ${bx} ${mid} ${bx} ${to}`;
-  return span ? `M${ax} ${ay} L${ax} ${from} ${curve} L${bx} ${by}` : `M${ax} ${ay} ${curve}`;
-}
-
-export function strokeFor(strength: number): { width: number; opacity: number } {
-  const s = Math.min(1, Math.max(0, strength));
-  return { width: Math.round((0.75 + 2 * s) * 1000) / 1000, opacity: Math.round((0.18 + 0.67 * s) * 1000) / 1000 };
-}
-
-// The stages sit side by side (desktop) when the next one starts to the right of this one.
-export function isRowLayout(a: { right: number }, b: { left: number }): boolean {
-  return b.left >= a.right - 1;
-}
-
-// ---- Drawing (DOM) ----
-
-const SVG = "http://www.w3.org/2000/svg";
-
-export type SignalScene = {
-  svg: SVGSVGElement; // absolutely positioned over `pane`, under the stages
-  pane: HTMLElement;
-  l1: HTMLElement[]; // first-layer dots
-  l2: HTMLElement[]; // second-layer dots
-  answer: HTMLElement; // the big numeral
-};
-
-// Draws (or clears, when signal is null) the lines. Paths are reused by key, so only lines that
-// newly appear fade in; the rest just move.
-export function drawSignals(scene: SignalScene, signal: Signal | null): void {
-  const { svg, pane, l1, l2, answer } = scene;
-  const box = pane.getBoundingClientRect();
-  svg.setAttribute("width", String(pane.clientWidth));
-  svg.setAttribute("height", String(pane.clientHeight));
-  const ox = box.left + pane.clientLeft;
-  const oy = box.top + pane.clientTop;
-  const centre = (el: HTMLElement): Point => {
-    const r = el.getBoundingClientRect();
-    return { x: r.left + r.width / 2 - ox, y: r.top + r.height / 2 - oy };
-  };
-
-  const wanted = new Map<string, { d: string; strength: number }>();
-  if (signal) {
-    const l1Box = l1[0].parentElement!.getBoundingClientRect();
-    const l2Box = l2[0].parentElement!.getBoundingClientRect();
-    const a = answer.getBoundingClientRect();
-    const firstRow = isRowLayout(l1Box, l2Box);
-    const secondRow = isRowLayout(l2Box, a);
-    const gap = 10;
-    const end: Point = secondRow
-      ? { x: a.left - gap - ox, y: a.top + a.height / 2 - oy }
-      : { x: a.left + a.width / 2 - ox, y: a.top - gap - oy };
-    // The gaps between stages, along the flow, where the lines bend.
-    const span1 = firstRow ? { from: l1Box.right - ox, to: l2Box.left - ox } : { from: l1Box.bottom - oy, to: l2Box.top - oy };
-    const span2 = secondRow ? { from: l2Box.right - ox, to: end.x } : { from: l2Box.bottom - oy, to: end.y };
-    for (const o of signal.outputs)
-      wanted.set(`o${o.j}`, { d: curvePath(centre(l2[o.j]), end, secondRow, span2), strength: o.strength });
-    for (const l of signal.links)
-      wanted.set(`l${l.i}-${l.j}`, {
-        d: curvePath(centre(l1[l.i]), centre(l2[l.j]), firstRow, span1),
-        strength: l.strength,
-      });
-  }
-
-  for (const path of Array.from(svg.querySelectorAll<SVGPathElement>("path[data-key]")))
-    if (!wanted.has(path.dataset.key!)) path.remove();
-  for (const [key, { d, strength }] of wanted) {
-    let path = svg.querySelector<SVGPathElement>(`path[data-key="${key}"]`);
-    if (!path) {
-      path = document.createElementNS(SVG, "path");
-      path.dataset.key = key;
-      svg.appendChild(path);
+  const down = (at: number) => {
+    for (;;) {
+      const l = 2 * at + 1;
+      const r = l + 1;
+      let m = at;
+      if (l < hs.length && weaker(l, m)) m = l;
+      if (r < hs.length && weaker(r, m)) m = r;
+      if (m === at) return;
+      swap(at, m);
+      at = m;
     }
-    const { width, opacity } = strokeFor(strength);
-    path.setAttribute("d", d);
-    path.setAttribute("stroke-width", String(width));
-    path.setAttribute("stroke-opacity", String(opacity));
+  };
+  for (let i = 0; i < n; i++) {
+    const s = score(i);
+    if (!(s > 0)) continue;
+    if (hs.length < k) {
+      hs.push(s);
+      hi.push(i);
+      for (let at = hs.length - 1; at > 0; ) {
+        const up = (at - 1) >> 1;
+        if (!weaker(at, up)) break;
+        swap(at, up);
+        at = up;
+      }
+    } else if (s > hs[0]) {
+      hs[0] = s;
+      hi[0] = i;
+      down(0);
+    }
   }
+  return hi
+    .map((index, k2) => ({ index, s: hs[k2] }))
+    .sort((a, b) => b.s - a.s || a.index - b.index)
+    .map((e) => e.index);
+}
+
+// The k largest positive terms w[row][i] * acts[i], biggest first.
+export function topContributions(w: Float32Array, inSize: number, row: number, acts: Float32Array, k: number): Contribution[] {
+  const at = row * inSize;
+  return topK(inSize, (i) => w[at + i] * acts[i], k).map((index) => ({ index, value: w[at + index] * acts[index] }));
+}
+
+function normalise(raw: { from: number; to: number; value: number }[]): Link[] {
+  const max = raw.reduce((m, l) => Math.max(m, l.value), 0) || 1;
+  return raw.map(({ from, to, value }) => ({ from, to, strength: value / max }));
+}
+
+// The idle mesh: the k largest |w| in a layer pair, so the structure shows before anything is drawn.
+export function largestWeights(layer: Layer, k: number): Link[] {
+  const { w, inSize } = layer;
+  const raw = topK(w.length, (n) => Math.abs(w[n]), k).map((n) => ({
+    from: n % inSize,
+    to: Math.floor(n / inSize),
+    value: Math.abs(w[n]),
+  }));
+  return normalise(raw);
+}
+
+// Picture -> first layer: for the most active first-layer neurons, their strongest pixels.
+// The signal from a pixel is w1[i][p] x its ink (0..1), measured against a blank pad, so lines
+// only ever start at ink.
+export function inputLinks(w1: Layer, ink: Float32Array, h1: Float32Array, neurons = 40, perNeuron = 3): Link[] {
+  const raw = topK(h1.length, (i) => h1[i], neurons).flatMap((i) =>
+    topContributions(w1.w, w1.inSize, i, ink, perNeuron).map(({ index, value }) => ({ from: index, to: i, value })),
+  );
+  return normalise(raw);
+}
+
+// First layer -> second layer: the k largest positive w2[j][i] x h1[i] terms of the whole pair.
+export function hiddenLinks(w2: Layer, h1: Float32Array, k = 300): Link[] {
+  const { w, inSize } = w2;
+  const raw = topK(w.length, (n) => w[n] * h1[n % inSize], k).map((n) => ({
+    from: n % inSize,
+    to: Math.floor(n / inSize),
+    value: w[n] * h1[n % inSize],
+  }));
+  return normalise(raw);
+}
+
+const DIMMED = 0.35;
+
+// Second layer -> outputs: every positive term. With a winner, its lines scale to its own largest
+// term (so they read clearly) and every other line is dimmed.
+export function outputLinks(w3: Layer, h2: Float32Array, winner: number | null): Link[] {
+  const { w, inSize, outSize } = w3;
+  const raw: { from: number; to: number; value: number }[] = [];
+  for (let c = 0; c < outSize; c++)
+    for (let j = 0; j < inSize; j++) {
+      const value = w[c * inSize + j] * h2[j];
+      if (value > 0) raw.push({ from: j, to: c, value });
+    }
+  if (winner === null) return normalise(raw);
+  const maxAll = raw.reduce((m, l) => Math.max(m, l.value), 0) || 1;
+  const maxWin = raw.reduce((m, l) => (l.to === winner ? Math.max(m, l.value) : m), 0) || 1;
+  return raw.map(({ from, to, value }) => ({
+    from,
+    to,
+    strength: to === winner ? value / maxWin : DIMMED * (value / maxAll),
+  }));
 }

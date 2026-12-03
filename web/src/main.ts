@@ -2,51 +2,55 @@ import "./style.css";
 import { createPad, PAD_SIZE, type Pad } from "./draw";
 import { createExamples, exampleCaption } from "./examples";
 import { loadManifest, loadSnapshot, type Manifest } from "./model";
+import { createDiagram, type Links } from "./diagram";
 import { forward, type Weights } from "./net";
 import { prepare } from "./preprocess";
 import { replayNext, replayStart } from "./replay";
-import { drawSignals, traceSignal, type Signal, type SignalScene } from "./signals";
-import {
-  buildBars,
-  buildDots,
-  compactText,
-  drawPixels,
-  messageFor,
-  paintDots,
-  renderBars,
-  trainingText,
-  type Answer,
-} from "./view";
+import { hiddenLinks, inputLinks, largestWeights, outputLinks } from "./signals";
+import { buildBars, compactText, messageFor, renderBars, trainingText, type Answer } from "./view";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
-const FIRST_LAYER = 128;
-const SECOND_LAYER = 64;
+const IDLE_LINES = 300; // per layer pair, on a blank pad
 const REPLAY_MS = 700;
 const NOTE_MS = 5000;
 
 const base = import.meta.env.BASE_URL + "model/";
-const flow = $("flow");
 const bars = $<HTMLOListElement>("bars");
-const seen = $<HTMLCanvasElement>("seen");
 const slider = $<HTMLInputElement>("slider");
 const playButton = $<HTMLButtonElement>("play");
 const note = $("example-note");
 const errorBox = $("error");
 
-const l1Dots = buildDots($("l1"), FIRST_LAYER);
-const l2Dots = buildDots($("l2"), SECOND_LAYER);
 buildBars(bars);
-drawPixels(seen, null);
+const diagram = createDiagram($<HTMLCanvasElement>("net"), Array.from(document.querySelectorAll<HTMLElement>(".diagram-captions .caption")));
 
-const scene: SignalScene = { svg: $("signals") as unknown as SVGSVGElement, pane: flow, l1: l1Dots, l2: l2Dots, answer: $("big") };
-let signal: Signal | null = null;
-new ResizeObserver(() => drawSignals(scene, signal)).observe(flow);
+// The faint mesh of each snapshot's largest weights, worked out once per snapshot.
+const idleCache = new WeakMap<Weights, Links>();
+function idleFor(weights: Weights): Links {
+  let idle = idleCache.get(weights);
+  if (!idle) {
+    idle = {
+      input: largestWeights(weights[0], IDLE_LINES),
+      hidden: largestWeights(weights[1], IDLE_LINES),
+      output: largestWeights(weights[2], IDLE_LINES),
+    };
+    idleCache.set(weights, idle);
+  }
+  return idle;
+}
 
 // ---- Messages ----
 
 let announced = "";
-function showAnswer(answer: Answer, announce: boolean) {
+function announce(answer: Answer) {
+  // The one live region: updated only when a change is finished, so drawing doesn't chatter.
+  if (answer.said !== announced) {
+    announced = answer.said;
+    $("said").textContent = announced;
+  }
+}
+function showAnswer(answer: Answer) {
   $("answer").dataset.state = answer.state;
   $("big").textContent = answer.big;
   $("small").textContent = answer.small;
@@ -54,11 +58,6 @@ function showAnswer(answer: Answer, announce: boolean) {
   $("compact").dataset.state = answer.state;
   $("compact-mark").textContent = compact.mark;
   $("compact-note").textContent = compact.note;
-  // The one live region: updated only when a change is finished, so drawing doesn't chatter.
-  if (announce && answer.said !== announced) {
-    announced = answer.said;
-    $("said").textContent = announced;
-  }
 }
 
 function showError(text: string) {
@@ -99,18 +98,36 @@ async function start() {
   let weights: Weights = await loadSnapshot(manifest, index, base);
   let ink: Float32Array | null = null;
 
-  function render(announce: boolean) {
+  // finished: a lifted pointer, Clear, an example or a training step. Those are announced and,
+  // when there is a drawing, play the wave; frames mid-stroke are drawn directly.
+  function render(finished: boolean) {
     const snap = manifest.snapshots[index];
     const prepared = ink ? prepare(ink, PAD_SIZE, PAD_SIZE) : null;
     const result = prepared ? forward(weights, prepared.input) : null;
-    drawPixels(seen, prepared ? prepared.pixels : null);
-    paintDots(l1Dots, result ? result.h1 : null);
-    paintDots(l2Dots, result ? result.h2 : null);
     const answer = messageFor(result, snap.threshold);
-    showAnswer(answer, announce);
-    renderBars(bars, result ? result.probs : null, snap.threshold, answer.chosen);
-    signal = result && answer.chosen !== null ? traceSignal(weights, result, answer.chosen) : null;
-    drawSignals(scene, signal);
+    if (finished) announce(answer);
+    renderBars(bars, result ? result.probs : null);
+    diagram.show(
+      {
+        pixels: prepared ? prepared.pixels : null,
+        h1: result ? result.h1 : null,
+        h2: result ? result.h2 : null,
+        probs: result ? result.probs : null,
+        winner: answer.chosen,
+        threshold: snap.threshold,
+        links:
+          prepared && result
+            ? {
+                input: inputLinks(weights[0], prepared.pixels, result.h1),
+                hidden: hiddenLinks(weights[1], result.h1),
+                output: outputLinks(weights[2], result.h2, answer.chosen),
+              }
+            : null,
+        idle: idleFor(weights),
+      },
+      finished && result !== null,
+      () => showAnswer(answer),
+    );
     const text = trainingText(snap, lastStep);
     $("train-step").textContent = text.step;
     $("train-digits").textContent = text.digits;
