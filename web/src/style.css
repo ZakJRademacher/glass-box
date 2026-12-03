@@ -48,3 +48,8 @@ a { color: var(--accent); }
   #stage { grid-template-columns: minmax(0, 1fr); }
   #seen { width: 112px; }
 }
+.padrow { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.padrow button { margin-top: 0; }
+#compact { display: none; font-weight: 600; }
+#compact.chosen { color: var(--accent); }
+@media (max-width: 760px) { #compact { display: inline; } }

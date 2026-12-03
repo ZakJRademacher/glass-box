@@ -83,3 +83,7 @@ export function messageFor(
   if (v.label === null) return { big: "I'm not sure", small: "", chosen: null };
   return { big: String(v.label), small: `${Math.round(v.confidence * 100)}% sure`, chosen: v.label };
 }
+
+export function compactText(m: { big: string; small: string }): string {
+  return m.small ? `${m.big} · ${m.small}` : m.big;
+}

@@ -3,7 +3,7 @@ import { createPad } from "./draw";
 import { loadManifest, loadSnapshot, type Manifest } from "./model";
 import { forward, type Activations, type Weights } from "./net";
 import { prepare } from "./preprocess";
-import { drawDots, drawPixels, messageFor, percent, renderBars } from "./view";
+import { compactText, drawDots, drawPixels, messageFor, percent, renderBars } from "./view";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const PAD = 280;
@@ -33,6 +33,8 @@ async function start() {
     renderBars(bars, result ? result.probs : null, snap.threshold, msg.chosen);
     $("big").textContent = msg.big;
     $("small").textContent = msg.small;
+    $("compact").textContent = compactText(msg);
+    $("compact").classList.toggle("chosen", msg.chosen !== null);
     $("trainstats").textContent =
       `Step ${snap.step.toLocaleString("en-US")} · ${percent(snap.digit_accuracy)} of digits right · ${percent(snap.junk_caught)} of junk caught`;
   }

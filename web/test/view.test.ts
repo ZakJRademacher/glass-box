@@ -27,3 +27,11 @@ test("brightness scales by the layer max and is dark when all zero", () => {
 test("percent formats a fraction", () => {
   expect(percent(0.9777)).toBe("97.8%");
 });
+
+import { compactText } from "../src/view";
+
+test("compactText joins the answer and confidence on one line", () => {
+  expect(compactText({ big: "3", small: "96% sure", chosen: 3 })).toBe("3 · 96% sure");
+  expect(compactText({ big: "I'm not sure", small: "", chosen: null })).toBe("I'm not sure");
+  expect(compactText({ big: "Draw a digit", small: "", chosen: null })).toBe("Draw a digit");
+});
