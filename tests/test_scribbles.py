@@ -1,3 +1,4 @@
+import pytest
 import torch
 
 from glassbox import scribbles
@@ -29,8 +30,10 @@ def test_test_style_not_saturated():
 def test_test_style_unchanged_by_generator_v2():
     # recorded from the generator before textured shapes were added
     x = make_scribbles(20, 1, "test")
-    assert x.sum().item() == 2862.180908203125
-    assert x[0, 300:310].tolist() == [1.0, 0.9470544457435608, 0, 0, 0, 0, 0, 0, 0, 0]
+    # tolerances, not exact floats: other platforms and torch builds differ in the last bits
+    assert x.sum().item() == pytest.approx(2862.180908203125, rel=1e-5)
+    expected = torch.tensor([1.0, 0.9470544457435608, 0, 0, 0, 0, 0, 0, 0, 0])
+    assert torch.allclose(x[0, 300:310], expected, atol=1e-5)
 
 
 def test_generator_version_and_styles():
