@@ -3,10 +3,48 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Draw a digit and see inside a small neural network as it reads it." />
     <title>Glass Box</title>
   </head>
   <body>
-    <div id="app"></div>
+    <main id="app">
+      <header>
+        <h1>Glass Box</h1>
+        <p>Draw a digit and watch every layer of a small neural network light up as it reads it. It runs entirely in your browser.</p>
+      </header>
+      <p id="status" role="status">Loading the network…</p>
+      <div id="stage" hidden>
+        <section class="panel" aria-labelledby="t-draw">
+          <h2 id="t-draw">You draw</h2>
+          <canvas id="pad" aria-label="Drawing pad: draw a digit with your finger or mouse"></canvas>
+          <button type="button" id="clear">Clear</button>
+          <h3>What it sees (28×28)</h3>
+          <canvas id="seen" width="140" height="140" aria-label="The 28 by 28 version of your drawing"></canvas>
+        </section>
+        <section class="panel" aria-labelledby="t-l1">
+          <h2 id="t-l1">Layer 1</h2>
+          <canvas id="l1" width="256" height="128" aria-label="Layer 1: 128 dots, brighter means more active"></canvas>
+          <p class="note">128 neurons</p>
+        </section>
+        <section class="panel" aria-labelledby="t-l2">
+          <h2 id="t-l2">Layer 2</h2>
+          <canvas id="l2" width="256" height="128" aria-label="Layer 2: 64 dots, brighter means more active"></canvas>
+          <p class="note">64 neurons</p>
+        </section>
+        <section class="panel" aria-labelledby="t-out">
+          <h2 id="t-out">Its answer</h2>
+          <ol id="bars" class="bars"></ol>
+          <div id="verdict" aria-live="polite"><span id="big"></span> <span id="small"></span></div>
+          <p class="note">The vertical line is the cut-off: below it, the network says it isn't sure.</p>
+        </section>
+      </div>
+      <section id="training" hidden>
+        <label for="slider">Training</label>
+        <input type="range" id="slider" min="0" max="0" step="1" value="0" />
+        <p id="trainstats"></p>
+      </section>
+      <footer><a href="https://github.com/zakjrademacher/glass-box">Source on GitHub</a></footer>
+    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
