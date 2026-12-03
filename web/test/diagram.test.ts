@@ -39,8 +39,14 @@ test("layoutDiagram: evenly spread columns, every neuron placed, nothing outside
     expect(l.out.r).toBeGreaterThanOrEqual(8);
     expect(l.out.r).toBeLessThanOrEqual(11);
     expect(l.labelPx).toBeGreaterThanOrEqual(11);
-    expect(Math.max(...l.l1.ys) + l.l1.r).toBeLessThanOrEqual(h);
-    expect(Math.min(...l.l1.ys) - l.l1.r).toBeGreaterThanOrEqual(0);
+    // Every column's bottom disc stays above the band kept for the "cut-off" label, and the label
+    // (11px text on the baseline cutLabelY) sits inside that band.
+    for (const col of [l.l1, l.l2, l.out]) {
+      expect(Math.max(...col.ys) + col.r).toBeLessThanOrEqual(l.bottom + 1e-9);
+      expect(Math.min(...col.ys) - col.r).toBeGreaterThanOrEqual(l.top - 1e-9);
+    }
+    expect(l.cutLabelY - 11).toBeGreaterThanOrEqual(l.bottom);
+    expect(l.cutLabelY).toBeLessThanOrEqual(h);
   }
 });
 

@@ -99,6 +99,8 @@ button:disabled { cursor: default; opacity: 0.5; }
 }
 .answer[data-state="unsure"] .numeral { color: var(--doubt); }
 .answer[data-state="empty"] .numeral { color: var(--muted); }
+.verdict, .compact { transition: opacity 0.15s; }
+.answer[data-pending] .verdict, .compact[data-pending] { opacity: 0.25; }
 .sure { margin: 10px 0 0; min-height: calc(2 * 1.4em); font-size: var(--t-s); line-height: 1.4; color: var(--muted); }
 
 /* ---- Training ---- */

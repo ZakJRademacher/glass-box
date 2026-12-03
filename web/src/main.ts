@@ -1,6 +1,7 @@
 import "./style.css";
 import { createPad, PAD_SIZE, type Pad } from "./draw";
 import { createExamples, exampleCaption } from "./examples";
+import { createLatest } from "./latest";
 import { loadManifest, loadSnapshot, type Manifest } from "./model";
 import { createDiagram, type Links } from "./diagram";
 import { forward, type Weights } from "./net";
@@ -50,7 +51,14 @@ function announce(answer: Answer) {
     $("said").textContent = announced;
   }
 }
+// While a wave carries a new result to the outputs, the old answer is dimmed, not left standing.
+function dimAnswer() {
+  $("answer").toggleAttribute("data-pending", true);
+  $("compact").toggleAttribute("data-pending", true);
+}
 function showAnswer(answer: Answer) {
+  $("answer").toggleAttribute("data-pending", false);
+  $("compact").toggleAttribute("data-pending", false);
   $("answer").dataset.state = answer.state;
   $("big").textContent = answer.big;
   $("small").textContent = answer.small;
@@ -60,6 +68,8 @@ function showAnswer(answer: Answer) {
   $("compact-note").textContent = compact.note;
 }
 
+// Only the latest action that can fail (a training step or an example) may show or clear the error.
+const errorOwner = createLatest();
 function showError(text: string) {
   errorBox.setAttribute("role", "alert");
   errorBox.textContent = text;
@@ -107,7 +117,7 @@ async function start() {
     const answer = messageFor(result, snap.threshold);
     if (finished) announce(answer);
     renderBars(bars, result ? result.probs : null);
-    diagram.show(
+    const waving = diagram.show(
       {
         pixels: prepared ? prepared.pixels : null,
         h1: result ? result.h1 : null,
@@ -128,6 +138,7 @@ async function start() {
       finished && result !== null,
       () => showAnswer(answer),
     );
+    if (waving) dimAnswer();
     const text = trainingText(snap, lastStep);
     $("train-step").textContent = text.step;
     $("train-digits").textContent = text.digits;
@@ -140,19 +151,27 @@ async function start() {
       ink = next;
       render(done);
     },
-    hideNote, // drawing over an example makes it no longer that example
+    () => {
+      exampleRequest.cancel(); // a new stroke wins over an example still loading
+      hideNote(); // drawing over an example makes it no longer that example
+    },
   );
 
   // ---- Examples ----
   const examples = createExamples(base + "fixtures.json");
+  const exampleRequest = createLatest(); // Clear or a new stroke cancels a load in flight
   async function showExample(): Promise<void> {
+    const mine = exampleRequest.claim();
+    const owner = errorOwner.claim();
     try {
       const f = await examples.next();
-      clearError();
+      if (!exampleRequest.isCurrent(mine)) return;
+      if (errorOwner.isCurrent(owner)) clearError();
       pad.paint(Float32Array.from(f.pixels), 28);
       showNote(exampleCaption(f.label));
     } catch {
-      showError("Couldn’t load the examples. Check your connection and try again.");
+      if (exampleRequest.isCurrent(mine) && errorOwner.isCurrent(owner))
+        showError("Couldn’t load the examples. Check your connection and try again.");
     }
   }
 
@@ -163,22 +182,24 @@ async function start() {
     slider.style.setProperty("--fill", `${(value / Math.max(1, count - 1)) * 100}%`);
   }
 
-  // Load and show one snapshot. False if it failed or a newer slider move overtook it.
-  async function goTo(wanted: number): Promise<boolean> {
+  // Load and show one snapshot, if stillWanted() holds when it arrives (a newer slider move, or a
+  // pause, makes it stale: then it changes nothing). finished: announce it and play the wave (a
+  // released slider or a replay step); otherwise draw directly (dragging). False if not shown.
+  async function goTo(wanted: number, finished: boolean, stillWanted: () => boolean): Promise<boolean> {
+    const owner = errorOwner.claim();
     try {
       const w = await loadSnapshot(manifest, wanted, base);
-      if (Number(slider.value) !== wanted) return false; // a newer move won
+      if (!stillWanted()) return false;
       index = wanted;
       weights = w;
-      clearError();
-      render(true);
+      if (errorOwner.isCurrent(owner)) clearError();
+      render(finished);
       return true;
     } catch {
-      if (Number(slider.value) === wanted) {
-        slider.value = String(index); // back to the step actually shown
-        syncSlider();
-      }
-      showError("Couldn’t load that training step. Check your connection and try again.");
+      if (!stillWanted()) return false;
+      slider.value = String(index); // back to the step actually shown
+      syncSlider();
+      if (errorOwner.isCurrent(owner)) showError("Couldn’t load that training step. Check your connection and try again.");
       return false;
     }
   }
@@ -189,9 +210,15 @@ async function start() {
     playButton.toggleAttribute("data-playing", on);
     playButton.setAttribute("aria-label", on ? "Pause" : "Replay training");
   }
-  function pause() {
+  // After a pause nothing from the replay lands: its steps check `run`. Unless a hand on the slider
+  // caused the pause, the slider goes back to the step actually shown.
+  function pause(revert = true) {
     run++;
     setPlaying(false);
+    if (revert && Number(slider.value) !== index) {
+      slider.value = String(index);
+      syncSlider();
+    }
   }
   async function play() {
     const mine = ++run;
@@ -202,7 +229,8 @@ async function start() {
       const started = performance.now();
       slider.value = String(i);
       syncSlider();
-      if (!(await goTo(i)) || mine !== run) break;
+      const step = i;
+      if (!(await goTo(step, true, () => mine === run && Number(slider.value) === step)) || mine !== run) break;
       const next = replayNext(i, count);
       if (next === null) break;
       loadSnapshot(manifest, next, base).catch(() => {}); // fetch ahead while this step shows
@@ -213,6 +241,7 @@ async function start() {
 
   // ---- Wiring ----
   $("clear").addEventListener("click", () => {
+    exampleRequest.cancel(); // Clear wins over an example still loading
     hideNote();
     pad.clear();
   });
@@ -221,11 +250,16 @@ async function start() {
   slider.max = String(count - 1);
   slider.value = String(index);
   syncSlider();
-  slider.addEventListener("input", () => {
-    pause(); // a hand on the slider stops the replay
+  // Dragging draws each step directly; letting go (or a key press, which also fires change) plays
+  // the wave once and announces the result.
+  const moveTo = (finished: boolean) => {
+    pause(false); // a hand on the slider stops the replay
     syncSlider();
-    goTo(Number(slider.value));
-  });
+    const wanted = Number(slider.value);
+    goTo(wanted, finished, () => Number(slider.value) === wanted);
+  };
+  slider.addEventListener("input", () => moveTo(false));
+  slider.addEventListener("change", () => moveTo(true));
 
   for (const id of ["clear", "example", "play", "slider"]) ($(id) as HTMLButtonElement).disabled = false;
   render(false);

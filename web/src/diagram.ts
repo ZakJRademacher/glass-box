@@ -19,6 +19,7 @@ export type Layout = {
   out: Column;
   bars: { x: number; width: number };
   labelPx: number;
+  cutLabelY: number; // baseline of the "cut-off" label, in the band below `bottom`
 };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -29,10 +30,13 @@ export function pixelPoint(p: number, box: Box): Point {
   return { x: box.x + ((p % 28) + 0.5) * cell, y: box.y + (Math.floor(p / 28) + 0.5) * cell };
 }
 
-// count circles spread evenly between top and bottom, each centred in its slot.
-export function columnYs(count: number, top: number, bottom: number): number[] {
+// count circles spread evenly between top and bottom, each centred in its slot. Discs wider than
+// their slot (r > pitch / 2) are pulled in so the first and last still fit between top and bottom.
+export function columnYs(count: number, top: number, bottom: number, r = 0): number[] {
   const pitch = (bottom - top) / count;
-  return Array.from({ length: count }, (_, k) => top + (k + 0.5) * pitch);
+  if (r <= pitch / 2 || count < 2) return Array.from({ length: count }, (_, k) => top + (k + 0.5) * pitch);
+  const step = (bottom - top - 2 * r) / (count - 1);
+  return Array.from({ length: count }, (_, k) => top + r + k * step);
 }
 
 export function radiusFor(pitch: number, min: number, max: number): number {
@@ -51,20 +55,19 @@ export function layoutDiagram(width: number, height: number): Layout {
   const barGap = 8;
   const outX = width - barWidth - barGap - outR;
   const spacing = (outX - size) / 3;
-  const column = (x: number, count: number, min: number, max: number): Column => ({
-    x,
-    xs: new Array(count).fill(x),
-    ys: columnYs(count, top, bottom),
-    r: radiusFor((bottom - top) / count, min, max),
-  });
+  const column = (x: number, count: number, min: number, max: number): Column => {
+    const r = radiusFor((bottom - top) / count, min, max);
+    return { x, xs: new Array(count).fill(x), ys: columnYs(count, top, bottom, r), r };
+  };
   const l1x = size + spacing;
   const stagger = width < 500 ? 5 : 7;
   const pitch1 = (bottom - top) / 128;
+  const r1 = radiusFor(2 * pitch1, 1.5, 4); // same-side neighbours are two slots apart
   const l1: Column = {
     x: l1x,
     xs: Array.from({ length: 128 }, (_, k) => l1x + (k % 2 === 0 ? -stagger / 2 : stagger / 2)),
-    ys: columnYs(128, top, bottom),
-    r: radiusFor(2 * pitch1, 1.5, 4), // same-side neighbours are two slots apart
+    ys: columnYs(128, top, bottom, r1),
+    r: r1,
   };
   return {
     width,
@@ -77,6 +80,7 @@ export function layoutDiagram(width: number, height: number): Layout {
     out: column(outX, 10, 8, 11),
     bars: { x: outX + outR + barGap, width: barWidth },
     labelPx: Math.max(11, Math.round(outR * 1.1)),
+    cutLabelY: height - 6,
   };
 }
 
@@ -275,7 +279,7 @@ export function drawDiagram(ctx: CanvasRenderingContext2D, l: Layout, s: Diagram
   ctx.fillStyle = c.doubt;
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
-  ctx.fillText("cut-off", clamp(cutX, bars.x + 18, l.width - 18), l.height - 6);
+  ctx.fillText("cut-off", clamp(cutX, bars.x + 18, l.width - 18), l.cutLabelY);
 }
 
 // Owns the canvas: sizing for the screen's pixel density, caption positions, and the wave.
@@ -323,27 +327,40 @@ export function createDiagram(canvas: HTMLCanvasElement, captions: HTMLElement[]
     if (strip) strip.style.height = `${Math.max(...captions.map((el) => el.offsetHeight)) + 8}px`;
   };
 
-  // Only the container is observed, and only a change in the canvas's own size relays out, so the
-  // caption strip growing (which resizes the container) cannot loop.
+  // Re-raster when the canvas's CSS size or the screen's pixel density changes (browser zoom, or
+  // moving the window to another monitor). Only the container is observed, and only a change in
+  // the canvas's own size or density relays out, so the caption strip growing cannot loop.
   let size = "";
-  new ResizeObserver(() => {
+  const relayout = () => {
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
-    if (!w || !h || `${w}x${h}` === size) return;
-    size = `${w}x${h}`;
     const dpr = window.devicePixelRatio || 1;
+    if (!w || !h || `${w}x${h}@${dpr}` === size) return;
+    size = `${w}x${h}@${dpr}`;
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     colours = readColours();
     layout = layoutDiagram(w, h);
     placeCaptions(layout);
     paint();
-  }).observe(canvas.parentElement!);
+  };
+  new ResizeObserver(relayout).observe(canvas.parentElement!);
+  // A media query for the current density fires once when it stops matching; then watch the new one.
+  const watchDensity = () => {
+    window
+      .matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`)
+      .addEventListener("change", () => {
+        relayout();
+        watchDensity();
+      }, { once: true });
+  };
+  watchDensity();
 
   return {
     // Draw a new state: straight away, or as a wave from left to right. onOutputs runs when the
     // wave reaches the outputs (straight away when there is no wave). A new call cancels a wave.
-    show(next: DiagramState, wave: boolean, onOutputs: () => void) {
+    // Returns true when a wave is playing (onOutputs has not run yet).
+    show(next: DiagramState, wave: boolean, onOutputs: () => void): boolean {
       if (frame) cancelAnimationFrame(frame);
       frame = 0;
       pending = null;
@@ -352,7 +369,7 @@ export function createDiagram(canvas: HTMLCanvasElement, captions: HTMLElement[]
         progress = ALL_DONE;
         paint();
         onOutputs();
-        return;
+        return false;
       }
       pending = onOutputs;
       const start = performance.now();
@@ -367,6 +384,7 @@ export function createDiagram(canvas: HTMLCanvasElement, captions: HTMLElement[]
         frame = t < WAVE_MS ? requestAnimationFrame(tick) : 0;
       };
       tick();
+      return true;
     },
   };
 }
