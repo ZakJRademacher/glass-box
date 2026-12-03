@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "vitest";
+import { MEAN, STD } from "../src/constants";
 import { parseSnapshot, type Manifest } from "../src/model";
 import { forward } from "../src/net";
 
@@ -14,6 +15,23 @@ const fixtures: Record<string, unknown>[] = JSON.parse(readFileSync(resolve(dir,
 test("snapshot has the right size", () => {
   expect(bytes.byteLength).toBe(437544);
   expect(() => parseSnapshot(buf.slice(0, 100), manifest)).toThrow(/bytes/);
+});
+
+test("manifest mean and std match the browser's constants", () => {
+  expect(manifest.mean).toBe(MEAN);
+  expect(manifest.std).toBe(STD);
+});
+
+test("browser normalisation of each fixture's pixels matches the fixture's input", () => {
+  for (const f of fixtures) {
+    const pixels = f.pixels as number[];
+    const input = f.input as number[];
+    expect(pixels.length).toBe(784);
+    expect(input.length).toBe(784);
+    pixels.forEach((p, i) => {
+      expect(Math.abs(Math.fround((p - MEAN) / STD) - input[i])).toBeLessThan(1e-6);
+    });
+  }
 });
 
 test("bad manifest layer sizes are rejected", () => {
