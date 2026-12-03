@@ -15,8 +15,10 @@ Live: https://zakjrademacher.github.io/glass-box/
 The network (784 to 128 to 64 to 10) was trained on MNIST digits. The second column also
 practised on junk (letters and generated scribbles) and was taught to be unsure about it
 ("outlier exposure"). The cut-off for "not sure" is set so that 97% of validation digits pass.
-Every image, in training and in these tests, is first prepared the way the page prepares a
-drawing: enlarged ten times, cropped to the ink, resized and centred.
+The 28x28 digits and letters, in training and in these tests, are first prepared the way the
+page prepares a drawing: enlarged ten times, cropped to the ink, resized and centred. Scribbles
+are drawn on a larger canvas and prepared the same way; only the "original benchmark images"
+clothing row is measured on unprepared images.
 
 <!-- results:start -->
 | | Plain network | With outlier exposure |
@@ -44,9 +46,12 @@ The first version learned a shortcut. Its digits were raw MNIST images while all
 junk had been through the page's preparation, so it most likely learned to spot preparation
 rather than digits: on the page it said "I'm not sure" to about 4 in 10 real digits. Measuring
 digits through the page's own preparation found it, and the fix was one preparation path for
-everything. The network was then retrained once, with every setting fixed beforehand. Its
-scribble score fell from 96.9% to 87.6%, probably because the shortcut had been doing some of
-that work, and clothing caught (original images) rose from 42.1% to 89.0%. As a robustness
+everything. The network was then retrained once, with every setting fixed beforehand. With
+outlier exposure, scribbles caught fell from 96.9% to 87.6% and letters from 98.9% to 93.9%,
+probably because the shortcut had been doing some of that work; clothing caught (original
+images) rose from 42.1% to 89.0%. The plain network's catch rates fell too (scribbles 41.3% to
+30.0%, letters 35.3% to 30.4%, original clothing 51.7% to 41.8%), likely because digits and junk
+now go through the same preparation and look more alike to it. As a robustness
 check, test digits enlarged with blocky (nearest-pixel) scaling instead of smooth scaling are
 read correctly 97.3% of the time by the network with outlier exposure, and 97.3% are answered
 (`results.json`).
@@ -63,12 +68,14 @@ Python 3.12, on macOS or Linux:
     .venv/bin/python -m glassbox.train --out web/public/model
     .venv/bin/python -m glassbox.evaluate
 
-On Windows, the same with `py` and `.venv\Scripts\python`:
+On Windows:
 
     py -3.12 -m venv .venv
     .venv\Scripts\python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
     .venv\Scripts\python -m pip install -e ".[dev]"
     .venv\Scripts\python -m pytest
+    .venv\Scripts\python -m glassbox.train --out web/public/model
+    .venv\Scripts\python -m glassbox.evaluate
 
 Training downloads MNIST, EMNIST letters and Fashion-MNIST into `data/`. Evaluate rewrites
 `results.json` and the table above.

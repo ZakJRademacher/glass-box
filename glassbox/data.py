@@ -16,7 +16,10 @@ from glassbox.constants import EXCLUDED_LETTERS, MEAN, SEED, STD
 from glassbox.prepare import as_drawing_batch
 
 N_VAL = 5_000
-PREP_VERSION = 3  # bump when the preparation changes; part of the cache file names
+# Part of the prepared-data cache file names. The cache keys do not include the settings the
+# cached images depend on, so bump this whenever mnist_prepare, as_drawing or UPSCALE, the
+# validation split (N_VAL) or SEED change; otherwise stale caches are silently reused.
+PREP_VERSION = 3
 
 T = TypeVar("T")
 
