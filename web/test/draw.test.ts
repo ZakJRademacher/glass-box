@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { createPad } from "../src/draw";
+import { acceptsPointer, createPad, inkFromRed, inkRGB } from "../src/draw";
 
 // A hand-made canvas: just enough to record what colour a tap is filled with.
 test("a tap after Clear is filled white, not black", () => {
@@ -36,5 +36,73 @@ test("a tap after Clear is filled white, not black", () => {
   pad.clear();
   handlers.pointerdown({ preventDefault() {}, pointerId: 1, clientX: 50, clientY: 50 });
   expect(fills).toEqual(["#fff"]);
+  vi.unstubAllGlobals();
+});
+
+test("only the primary pointer and the left mouse button draw", () => {
+  expect(acceptsPointer({ isPrimary: true, button: 0 })).toBe(true);
+  expect(acceptsPointer({ isPrimary: false, button: 0 })).toBe(false); // a second finger
+  expect(acceptsPointer({ isPrimary: true, button: 2 })).toBe(false); // right click
+  expect(acceptsPointer({ isPrimary: true, button: 1 })).toBe(false); // middle click
+});
+
+test("ink colours on the slate pad read back as the ink amount", () => {
+  expect(inkFromRed(inkRGB(0)[0])).toBe(0);
+  expect(inkFromRed(inkRGB(1)[0])).toBe(1);
+  expect(inkFromRed(inkRGB(0.5)[0])).toBeCloseTo(0.5, 2);
+  expect(inkFromRed(0)).toBe(0); // darker than the pad is still no ink
+  expect(inkRGB(1)).toEqual([255, 255, 255]);
+});
+
+test("a second finger does not break the stroke, and only lifting the first one ends it", () => {
+  const strokes: number[] = [];
+  const changes: boolean[] = [];
+  const ctx = {
+    fillStyle: "",
+    strokeStyle: "",
+    lineWidth: 0,
+    lineCap: "",
+    lineJoin: "",
+    fillRect() {},
+    beginPath() {},
+    arc() {},
+    fill() {},
+    moveTo() {},
+    lineTo() {},
+    stroke: () => strokes.push(1),
+    getImageData: () => ({ data: new Uint8ClampedArray(280 * 280 * 4) }),
+  };
+  const handlers: Record<string, (e: unknown) => void> = {};
+  const canvas = {
+    width: 0,
+    height: 0,
+    style: {} as Record<string, string>,
+    getContext: () => ctx,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 280, height: 280 }),
+    addEventListener: (name: string, fn: (e: unknown) => void) => (handlers[name] = fn),
+    setPointerCapture() {},
+    hasPointerCapture: () => false,
+    releasePointerCapture() {},
+  };
+  vi.stubGlobal("requestAnimationFrame", () => 1);
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  createPad(canvas as unknown as HTMLCanvasElement, (_ink, done) => changes.push(done));
+  const ev = (pointerId: number, isPrimary: boolean, x: number) => ({
+    preventDefault() {},
+    pointerId,
+    isPrimary,
+    button: 0,
+    clientX: x,
+    clientY: 50,
+  });
+  handlers.pointerdown(ev(1, true, 50));
+  handlers.pointerdown(ev(2, false, 200)); // second finger lands: ignored
+  handlers.pointermove(ev(2, false, 210)); // and its moves draw nothing
+  handlers.pointerup(ev(2, false, 210)); // lifting it does not end the stroke
+  handlers.pointermove(ev(1, true, 60)); // the first finger keeps drawing
+  expect(strokes).toHaveLength(1);
+  expect(changes).toEqual([]);
+  handlers.pointerup(ev(1, true, 60));
+  expect(changes).toEqual([true]); // the stroke is finished once, on the first finger's lift
   vi.unstubAllGlobals();
 });
